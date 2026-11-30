@@ -1,0 +1,85 @@
+# Model Training Configuration
+
+models:
+  lgbm:
+    n_estimators: 2000
+    learning_rate: 0.01
+    max_depth: 6
+    num_leaves: 31
+    subsample: 0.7
+    colsample_bytree: 0.7
+    reg_alpha: 0.1
+    reg_lambda: 1.0
+    min_child_samples: 20
+    objective: binary
+    metric: auc
+    early_stopping_rounds: 100
+
+  catboost:
+    iterations: 2000
+    learning_rate: 0.03
+    depth: 6
+    l2_leaf_reg: 3.0
+    border_count: 254
+    task_type: GPU  # Falls back to CPU if no GPU
+    eval_metric: AUC
+    early_stopping_rounds: 100
+
+  xgboost:
+    n_estimators: 2000
+    learning_rate: 0.01
+    max_depth: 6
+    subsample: 0.7
+    colsample_bytree: 0.7
+    reg_alpha: 0.1
+    reg_lambda: 1.0
+    min_child_weight: 5
+    objective: "binary:logistic"
+    eval_metric: auc
+    early_stopping_rounds: 100
+
+  tabnet:
+    n_d: 64
+    n_a: 64
+    n_steps: 5
+    gamma: 1.5
+    lr: 0.02
+    batch_size: 1024
+    max_epochs: 200
+    patience: 20
+
+optuna:
+  n_trials: 100
+  timeout: 3600
+  pruner: MedianPruner
+  sampler: TPESampler
+  direction: maximize
+  metric: sharpe_ratio
+
+cpcv:
+  n_splits: 5
+  n_test_groups: 2
+  purge_gap: 10
+  embargo_pct: 0.01
+
+labels:
+  triple_barrier:
+    pt_sl: [1.5, 1.0]  # profit-taking / stop-loss multipliers
+    max_holding_days: 20
+    vol_lookback: 20
+    min_ret: 0.005
+  meta_labeling: true  # Whether to use meta-labeling on top of primary model
+
+regime:
+  n_regimes: 3
+  features:
+    - realized_vol_20
+    - yield_curve_slope
+    - vix_zscore
+  refit_frequency: 63  # days (quarterly)
+
+walk_forward:
+  train_window: 756   # ~3 years
+  test_window: 63     # ~3 months
+  step: 21            # ~1 month
+  min_train_size: 504  # ~2 years minimum

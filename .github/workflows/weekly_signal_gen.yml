@@ -1,0 +1,171 @@
+name: Weekly Signal Generation
+
+on:
+  schedule:
+    - cron: '0 6 * * 0'  # Every Sunday at 06:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  generate_signals:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: requirements-gha.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-gha.txt joblib scikit-learn
+
+      - name: Download models and latest features from Releases
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p artifacts/models artifacts/data output
+
+          if gh release view "models" >/dev/null 2>&1; then
+            gh release download "models" -p "model.onnx" -D artifacts/models || echo "model.onnx not found"
+            gh release download "models" -p "scaler.joblib" -D artifacts/models || echo "scaler.joblib not found"
+            gh release download "models" -p "feature_list.json" -D artifacts/models || echo "feature_list.json not found"
+          else
+            echo "::warning::Release 'models' does not exist yet. Train and export a model via Colab first."
+            exit 0
+          fi
+
+          if gh release view "daily-data" >/dev/null 2>&1; then
+            gh release download "daily-data" -p "*_latest.parquet" -D artifacts/data || echo "No latest parquet files found"
+          else
+            echo "::warning::Release 'daily-data' does not exist yet."
+            exit 0
+          fi
+
+      - name: Run ONNX CPU Inference
+        env:
+          PYTHONPATH: .
+        run: |
+          python - <<'EOF'
+          import json
+          import os
+          from datetime import date
+          from pathlib import Path
+          import joblib
+          import numpy as np
+          import onnxruntime as ort
+          import polars as pl
+          from feature_pipeline.compute_features import generate_inference_features
+
+          model_path = Path("artifacts/models/model.onnx")
+          scaler_path = Path("artifacts/models/scaler.joblib")
+          feat_list_path = Path("artifacts/models/feature_list.json")
+
+          if not model_path.exists():
+              print("model.onnx missing; skipping inference.")
+              raise SystemExit(0)
+
+          session = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
+          input_name = session.get_inputs()[0].name
+          scaler = joblib.load(scaler_path) if scaler_path.exists() else None
+
+          today_str = date.today().strftime("%Y%m%d")
+          rows = []
+
+          for parquet_file in sorted(Path("artifacts/data").glob("*_latest.parquet")):
+              if parquet_file.name.startswith("features_") or parquet_file.name.startswith("macro"):
+                  continue
+              asset_class = parquet_file.name.replace("_latest.parquet", "")
+              df = pl.read_parquet(parquet_file)
+              if df.height == 0 or "ticker" not in df.columns:
+                  continue
+
+              for ticker in df["ticker"].unique().sort().to_list():
+                  sub = df.filter(pl.col("ticker") == ticker).sort("date")
+                  if sub.height < 30:
+                      continue
+                  latest_date = str(sub["date"].tail(1).item())
+                  raw_dict = {
+                      "date": sub["date"].to_list(),
+                      "open": sub["open"].to_list(),
+                      "high": sub["high"].to_list(),
+                      "low": sub["low"].to_list(),
+                      "close": sub["close"].to_list(),
+                      "volume": sub["volume"].to_list(),
+                  }
+                  x = generate_inference_features(
+                      ticker=ticker,
+                      target_date=latest_date,
+                      raw_data_dict=raw_dict,
+                      feature_list_path=feat_list_path if feat_list_path.exists() else None,
+                  )
+                  if scaler is not None:
+                      x = scaler.transform(x).astype(np.float32)
+
+                  outputs = session.run(None, {input_name: x})
+                  raw_out = outputs[0]
+                  # Handle binary probabilities or scalar scores
+                  if raw_out.ndim == 2 and raw_out.shape[1] >= 2:
+                      prob = float(raw_out[0, 1])
+                  else:
+                      prob = float(np.asarray(raw_out).ravel()[0])
+
+                  signal = 1 if prob > 0.55 else (-1 if prob < 0.45 else 0)
+                  rows.append({
+                      "date": latest_date,
+                      "asset_class": asset_class,
+                      "ticker": ticker,
+                      "probability": round(prob, 6),
+                      "signal": signal,
+                  })
+
+          out_df = pl.DataFrame(rows) if rows else pl.DataFrame(
+              schema={"date": pl.Utf8, "asset_class": pl.Utf8, "ticker": pl.Utf8, "probability": pl.Float64, "signal": pl.Int64}
+          )
+          out_csv = f"output/signals_{today_str}.csv"
+          out_df.write_csv(out_csv)
+          out_df.write_csv("output/signals_latest.csv")
+          print(f"Generated {out_df.height} signals -> {out_csv}")
+          EOF
+
+      - name: Upload Signals Artifact
+        if: hashFiles('output/signals_*.csv') != ''
+        uses: actions/upload-artifact@v4
+        with:
+          name: weekly-signals
+          path: output/signals_*.csv
+          retention-days: 30
+
+      - name: Commit signals to signals branch
+        if: hashFiles('output/signals_*.csv') != ''
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "github-actions[bot]@users.noreply.github.com"
+
+          cp output/signals_*.csv /tmp/
+          if git ls-remote --exit-code --heads origin signals >/dev/null 2>&1; then
+            git fetch origin signals
+            git checkout -B signals origin/signals
+          else
+            git checkout --orphan signals
+            git rm -rf . >/dev/null 2>&1 || true
+          fi
+
+          mkdir -p signals
+          cp /tmp/signals_*.csv signals/
+          git add signals/
+          git commit -m "chore(signals): update weekly signals $(date -u +%Y-%m-%d)" || echo "No changes to commit"
+          git push origin signals

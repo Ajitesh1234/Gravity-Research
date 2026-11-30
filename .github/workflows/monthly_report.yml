@@ -1,0 +1,89 @@
+name: Monthly Performance Report
+
+on:
+  schedule:
+    - cron: '0 8 1 * *'  # 1st of every month at 08:00 UTC
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  issues: write
+
+jobs:
+  monthly_report:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: requirements-gha.txt
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-gha.txt
+
+      - name: Aggregate signals and tearsheets
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          mkdir -p reports
+          if gh release view "reports" >/dev/null 2>&1; then
+            gh release download "reports" -p "*.html" -D reports || true
+          fi
+
+          git fetch origin signals >/dev/null 2>&1 || true
+          python - <<'EOF'
+          import subprocess
+          from datetime import datetime, timezone
+          from pathlib import Path
+          import polars as pl
+
+          now_str = datetime.now(timezone.utc).strftime("%Y-%m")
+          lines = [
+              f"# Gravity Research — Monthly Summary ({now_str})",
+              "",
+              "## Tearsheets Available",
+          ]
+
+          html_files = sorted(Path("reports").glob("*.html"))
+          if html_files:
+              for hf in html_files:
+                  lines.append(f"- `{hf.name}` ({hf.stat().st_size / 1024:.1f} KB)")
+          else:
+              lines.append("- No tearsheets uploaded to `reports` release yet.")
+
+          lines.append("")
+          lines.append("## Signal Snapshot")
+          try:
+              subprocess.run(["git", "show", "origin/signals:signals/signals_latest.csv"],
+                             check=True, capture_output=True)
+              raw = subprocess.check_output(["git", "show", "origin/signals:signals/signals_latest.csv"])
+              df = pl.read_csv(raw)
+              n_long = df.filter(pl.col("signal") > 0).height
+              n_short = df.filter(pl.col("signal") < 0).height
+              n_flat = df.filter(pl.col("signal") == 0).height
+              lines.append(f"- Total tickers scored: **{df.height}**")
+              lines.append(f"- Long signals: **{n_long}** | Short signals: **{n_short}** | Neutral: **{n_flat}**")
+          except Exception:
+              lines.append("- No `signals_latest.csv` found on `signals` branch yet.")
+
+          Path("monthly_summary.md").write_text("\n".join(lines), encoding="utf-8")
+          print("\n".join(lines))
+          EOF
+
+      - name: Publish Monthly Summary Issue
+        env:
+          GH_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+        run: |
+          MONTH=$(date -u +"%Y-%m")
+          gh issue create \
+            --title "Monthly Research Summary — $MONTH" \
+            --body-file monthly_summary.md

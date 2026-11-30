@@ -1,0 +1,56 @@
+# Data files (NEVER commit data)
+*.parquet
+*.csv
+!configs/*.yaml
+!feature_pipeline/requirements.txt
+
+# Model artifacts (stored in GH Releases)
+*.onnx
+*.joblib
+*.pkl
+*.h5
+*.pt
+*.pth
+models/checkpoints/
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# Virtual environments
+.venv/
+venv/
+env/
+
+# IDE
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Environment
+.env
+.env.local
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Tool caches
+.ruff_cache/
+.pytest_cache/
+.mypy_cache/
+htmlcov/
+
+# Data directory (all data via GH Releases)
+data/raw/
+data/processed/
+output/

@@ -1,0 +1,10 @@
+# GitHub Actions dependencies (lightweight, CPU-only)
+polars>=1.0.0
+yfinance>=0.2.31
+requests>=2.31.0
+pyyaml>=6.0.1
+onnxruntime>=1.16.0
+numpy>=1.24.0
+pandas>=2.0.0
+pandas-datareader>=0.10.0
+pyarrow>=14.0.0

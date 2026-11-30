@@ -1,0 +1,48 @@
+# Simulation & Backtesting Configuration
+
+cost_models:
+  us_equity:
+    spread_bps: 2
+    commission_pct: 0.001
+    slippage_bps: 3
+    min_commission: 1.0
+    short_borrow_rate: 0.02
+
+  india_equity:
+    spread_bps: 5
+    commission_bps: 3
+    stt_pct: 0.001       # Securities Transaction Tax
+    gst_pct: 0.18        # On brokerage
+    stamp_duty_pct: 0.00015
+    slippage_bps: 5
+
+  crypto:
+    spread_bps: 10
+    commission_pct: 0.001  # Maker fee
+    taker_pct: 0.002       # Taker fee
+    slippage_bps: 10
+    funding_rate_pct: 0.01  # Daily, for perps
+
+  futures:
+    spread_bps: 1
+    commission_per_contract: 2.25
+    slippage_bps: 2
+    margin_rate: 0.10
+
+risk:
+  max_position_pct: 0.05        # Max 5% per position
+  max_sector_pct: 0.25          # Max 25% per sector
+  max_drawdown_stop: 0.15       # Stop trading at 15% DD
+  kelly_fraction: 0.25          # Quarter-Kelly
+  vol_target: 0.15              # 15% annualized vol target
+  max_leverage: 1.0             # No leverage
+  min_holding_period: 1         # Days
+  max_correlated_positions: 10  # Max positions with corr > 0.7
+
+simulation:
+  initial_capital: 1000000
+  freq: "1D"
+  benchmark: SPY
+  risk_free_rate: 0.05
+  rebalance_freq: "1W"
+  start_date: "2015-01-01"  # Backtest start (after warm-up)

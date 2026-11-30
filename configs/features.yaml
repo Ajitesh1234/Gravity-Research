@@ -1,0 +1,47 @@
+# Feature Engineering Configuration
+
+technical:
+  windows: [5, 10, 20, 60, 120, 252]
+  rsi_period: 14
+  macd:
+    fast: 12
+    slow: 26
+    signal: 9
+  bb_period: 20
+  bb_std: 2.0
+  atr_period: 14
+  zscore_window: 20
+  fracdiff_d: 0.4
+  volume_sma_window: 20
+
+fundamental:
+  ratios:
+    - pe
+    - pb
+    - ps
+    - ev_ebitda
+    - roe
+    - roa
+    - debt_equity
+    - current_ratio
+    - gross_margin
+    - operating_margin
+    - fcf_yield
+  quarterly_lag_days: 90  # Max staleness for PIT alignment
+
+macro:
+  yield_curve_tenors: [DGS2, DGS10, DGS30]
+  vix_sma_window: 20
+  dollar_momentum_window: 20
+  inflation_lookback: 12  # months
+
+alternative:
+  finbert_model: "ProsusAI/finbert"
+  sentiment_lookback_days: 7
+  google_trends_geo: "US"
+
+microstructure:
+  vpin_buckets: 50
+  amihud_window: 20
+  roll_window: 20
+  kyle_lambda_window: 20
