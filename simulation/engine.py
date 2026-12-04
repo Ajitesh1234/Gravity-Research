@@ -49,6 +49,7 @@ def run_backtest(
     vbt.Portfolio
         VectorBT portfolio object with full analytics.
     """
+    import pandas as pd
     import vectorbt as vbt
 
     # Determine asset class for cost model
@@ -61,44 +62,44 @@ def run_backtest(
     risk_config = config.get("risk", {})
     max_position_pct = risk_config.get("max_position_pct", 0.05)
 
-    # Pivot to wide format for VectorBT
+    # Pivot to wide format for VectorBT with DatetimeIndex (needed by QuantStats)
     close_wide = prices.pivot(on="ticker", index="date", values="close").sort("date")
-    dates = close_wide["date"].to_list()
+    dates = pd.to_datetime(close_wide["date"].to_list())
     tickers = [c for c in close_wide.columns if c != "date"]
-    close_np = close_wide.select(tickers).to_numpy()
+    close_df = pd.DataFrame(close_wide.select(tickers).to_numpy(), index=dates, columns=tickers).ffill()
 
-    # Pivot signals similarly
+    # Pivot and align signals on exact dates & tickers
     signal_wide = signals.pivot(on="ticker", index="date", values="signal").sort("date")
-
-    # Align signal columns with price columns
-    signal_np = np.zeros_like(close_np)
-    for i, ticker in enumerate(tickers):
-        if ticker in signal_wide.columns:
-            sig_col = signal_wide[ticker].to_numpy()
-            # Align lengths
-            min_len = min(len(sig_col), signal_np.shape[0])
-            signal_np[:min_len, i] = sig_col[:min_len]
+    sig_dates = pd.to_datetime(signal_wide["date"].to_list())
+    sig_tickers = [c for c in signal_wide.columns if c != "date"]
+    signal_df = (
+        pd.DataFrame(signal_wide.select(sig_tickers).to_numpy(), index=sig_dates, columns=sig_tickers)
+        .reindex(index=dates, columns=tickers)
+        .fillna(0.0)
+    )
 
     # Generate entry/exit signals
-    entries = signal_np > 0.0  # Long when signal positive
-    exits = signal_np < 0.0  # Exit when signal negative
+    entries = signal_df > 0.0
+    exits = signal_df < 0.0
 
     # Build portfolio
     portfolio = vbt.Portfolio.from_signals(
-        close=close_np,
+        close=close_df,
         entries=entries,
         exits=exits,
         fees=fees,
         init_cash=initial_capital,
         size=max_position_pct,
-        size_type="targetpercent",
+        size_type="percent",
         freq="1D",
     )
 
+    mean_ret = float(np.nanmean(portfolio.total_return()))
+    mean_sharpe = float(np.nanmean(portfolio.sharpe_ratio()))
     logger.info(
-        "Backtest complete. Total return: %.2f%%, Sharpe: %.3f",
-        portfolio.total_return() * 100,
-        portfolio.sharpe_ratio(),
+        "Backtest complete. Mean asset return: %.2f%%, Mean Sharpe: %.3f",
+        mean_ret * 100,
+        mean_sharpe,
     )
 
     return portfolio

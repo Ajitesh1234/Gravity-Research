@@ -62,18 +62,24 @@ class XGBoostModel(BaseModel):
         return self.model.feature_importances_
 
     def to_onnx(self, path: str, input_dim: int) -> None:
-        """Export to ONNX via skl2onnx."""
+        """Export to ONNX via onnxmltools (primary) or skl2onnx."""
         assert self.fitted, "Model must be fitted first"
         try:
-            from skl2onnx import convert_sklearn
-            from skl2onnx.common.data_types import FloatTensorType
+            import onnxmltools
+            from onnxmltools.convert.common.data_types import FloatTensorType as OnnxFloatTensorType
 
-            initial_type = [("X", FloatTensorType([None, input_dim]))]
-            onnx_model = convert_sklearn(self.model, initial_types=initial_type)
-            with open(path, "wb") as f:
-                f.write(onnx_model.SerializeToString())
+            initial_type = [("X", OnnxFloatTensorType([None, input_dim]))]
+            onnx_model = onnxmltools.convert_xgboost(
+                self.model,
+                initial_types=initial_type,
+                target_opset=13,
+            )
         except Exception:
-            from hummingbird.ml import convert
+            from skl2onnx import convert_sklearn
+            from skl2onnx.common.data_types import FloatTensorType as SklFloatTensorType
 
-            hb_model = convert(self.model, "onnx", test_input=np.zeros((1, input_dim), dtype=np.float32))
-            hb_model.save(path)
+            initial_type = [("X", SklFloatTensorType([None, input_dim]))]
+            onnx_model = convert_sklearn(self.model, initial_types=initial_type, target_opset=13)
+
+        with open(path, "wb") as f:
+            f.write(onnx_model.SerializeToString())

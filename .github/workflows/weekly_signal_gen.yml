@@ -114,12 +114,20 @@ jobs:
                       x = scaler.transform(x).astype(np.float32)
 
                   outputs = session.run(None, {input_name: x})
-                  raw_out = outputs[0]
-                  # Handle binary probabilities or scalar scores
-                  if raw_out.ndim == 2 and raw_out.shape[1] >= 2:
-                      prob = float(raw_out[0, 1])
+                  if len(outputs) > 1:
+                      probs_out = outputs[1]
+                      if isinstance(probs_out, list) and probs_out and isinstance(probs_out[0], dict):
+                          prob = float(probs_out[0].get(1, 0.0))
+                      elif isinstance(probs_out, np.ndarray) and probs_out.ndim == 2 and probs_out.shape[1] >= 2:
+                          prob = float(probs_out[0, 1])
+                      else:
+                          prob = float(np.asarray(outputs[0]).ravel()[0])
                   else:
-                      prob = float(np.asarray(raw_out).ravel()[0])
+                      raw_out = outputs[0]
+                      if raw_out.ndim == 2 and raw_out.shape[1] >= 2:
+                          prob = float(raw_out[0, 1])
+                      else:
+                          prob = float(np.asarray(raw_out).ravel()[0])
 
                   signal = 1 if prob > 0.55 else (-1 if prob < 0.45 else 0)
                   rows.append({

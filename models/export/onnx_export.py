@@ -137,4 +137,10 @@ def run_onnx_inference(
         input_data = input_data.astype(np.float32)
 
     outputs = session.run(None, {input_name: input_data})
-    return outputs[0]
+    if len(outputs) > 1:
+        probs_out = outputs[1]
+        if isinstance(probs_out, list) and probs_out and isinstance(probs_out[0], dict):
+            return np.array([[d.get(0, 0.0), d.get(1, 0.0)] for d in probs_out], dtype=np.float32)
+        if isinstance(probs_out, np.ndarray) and probs_out.ndim == 2:
+            return probs_out.astype(np.float32)
+    return np.asarray(outputs[0])
