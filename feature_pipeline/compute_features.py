@@ -54,9 +54,14 @@ def _compute_technical_polars(df: pl.DataFrame, config: dict[str, Any]) -> pl.Da
 
     df = df.sort(["ticker", "date"])
 
+    # Precompute previous close once to avoid nested .over("ticker") expressions
+    df = df.with_columns(
+        pl.col("close").shift(1).over("ticker").alias("_prev_close")
+    )
+
     # 1. Log Returns
     df = df.with_columns(
-        (pl.col("close") / pl.col("close").shift(1).over("ticker")).log().alias("log_return")
+        (pl.col("close") / pl.col("_prev_close")).log().alias("log_return")
     )
 
     # 2. Realized Volatility (annualized)
@@ -119,8 +124,8 @@ def _compute_technical_polars(df: pl.DataFrame, config: dict[str, Any]) -> pl.Da
     df = df.with_columns(
         pl.max_horizontal(
             pl.col("high") - pl.col("low"),
-            (pl.col("high") - pl.col("close").shift(1).over("ticker")).abs(),
-            (pl.col("low") - pl.col("close").shift(1).over("ticker")).abs(),
+            (pl.col("high") - pl.col("_prev_close")).abs(),
+            (pl.col("low") - pl.col("_prev_close")).abs(),
         ).alias("_true_range")
     )
     df = df.with_columns(
@@ -133,17 +138,17 @@ def _compute_technical_polars(df: pl.DataFrame, config: dict[str, Any]) -> pl.Da
 
     # 7. OBV
     df = df.with_columns(
-        (
-            pl.when(pl.col("close") > pl.col("close").shift(1).over("ticker"))
-            .then(pl.col("volume"))
-            .when(pl.col("close") < pl.col("close").shift(1).over("ticker"))
-            .then(-pl.col("volume"))
-            .otherwise(0)
-        )
-        .cum_sum()
-        .over("ticker")
-        .alias("obv")
+        pl.when(pl.col("close") > pl.col("_prev_close"))
+        .then(pl.col("volume"))
+        .when(pl.col("close") < pl.col("_prev_close"))
+        .then(-pl.col("volume"))
+        .otherwise(0.0)
+        .alias("_obv_delta")
     )
+    df = df.with_columns(
+        pl.col("_obv_delta").cum_sum().over("ticker").alias("obv")
+    )
+    df = df.drop(["_obv_delta"])
 
     # 8. VWAP
     df = df.with_columns(
@@ -193,13 +198,13 @@ def _compute_technical_polars(df: pl.DataFrame, config: dict[str, Any]) -> pl.Da
 
     # 13. Gap
     df = df.with_columns(
-        (pl.col("open") / pl.col("close").shift(1).over("ticker") - 1).alias("gap")
+        (pl.col("open") / pl.col("_prev_close") - 1).alias("gap")
     )
 
     # 14. Fractional Differentiation placeholder
     df = df.with_columns(pl.col("close").alias("fracdiff_close"))
 
-    return df
+    return df.drop(["_prev_close"])
 
 
 def _coerce_raw_data(ticker: str, raw_data_dict: dict[str, Any] | pl.DataFrame) -> pl.DataFrame:
