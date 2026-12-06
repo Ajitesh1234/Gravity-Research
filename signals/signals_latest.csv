@@ -82,7 +82,7 @@ date,asset_class,ticker,probability,signal
 2026-12-03,us_equity,BAC,0.598007,1
 2026-12-03,us_equity,BKNG,0.565209,1
 2026-12-03,us_equity,BLK,0.511091,0
-2026-12-03,us_equity,BRK-B,0.547125,0
+2026-12-03,us_equity,BRK-B,0.218701,-1
 2026-12-03,us_equity,COST,0.503236,0
 2026-12-03,us_equity,CRM,0.541058,0
 2026-12-03,us_equity,CSCO,0.573803,1
