@@ -1,82 +1,75 @@
-"""Alternative data features — FinBERT sentiment and Google Trends.
-
-FinBERT inference is a placeholder (runs via ONNX on Colab).
-Google Trends proxy is a placeholder (pytrends is rate-limited).
-"""
+"""Alternative data features — FinBERT ONNX/lexicon sentiment and news volume."""
 
 from __future__ import annotations
+
+from pathlib import Path
 
 import polars as pl
 
 from ._compat import min_kw
+from .sentiment_onnx import FinBERTOnnxScorer
 
 
 def compute_alternative_features(
     prices: pl.DataFrame,
     news: pl.DataFrame | None = None,
     config: dict | None = None,
+    finbert_onnx_path: str | Path | None = None,
 ) -> pl.DataFrame:
-    """Compute alternative data features.
+    """Compute alternative data features from news headlines.
 
-    Parameters
-    ----------
-    prices : pl.DataFrame
-        Daily prices with columns: date, ticker, close, ...
-    news : pl.DataFrame | None
-        News data with columns: date, title, extracted_tickers, sentiment_score (optional).
-    config : dict | None
-        Feature config from features.yaml ``alternative`` section.
-
-    Returns
-    -------
-    pl.DataFrame
-        Prices with alternative feature columns appended.
+    If ``news`` contains ``title`` and ``extracted_tickers`` (without precomputed
+    ``sentiment_score``), scores headlines automatically using ``FinBERTOnnxScorer``
+    (INT8 ONNX if staged, otherwise deterministic financial-lexicon fallback).
     """
-    if config is None:
-        config = {}
+    cfg = config or {}
+    lookback = int(cfg.get("sentiment_lookback_days", 7))
 
-    lookback: int = config.get("sentiment_lookback_days", 7)
+    if news is not None and news.height > 0 and "extracted_tickers" in news.columns:
+        scored_news = news
+        if "sentiment_score" not in scored_news.columns and "title" in scored_news.columns:
+            scorer = FinBERTOnnxScorer(model_path=finbert_onnx_path)
+            scores = scorer.score([str(t) for t in scored_news["title"].to_list()])
+            scored_news = scored_news.with_columns(pl.Series("sentiment_score", scores.tolist()))
 
-    if news is not None and "sentiment_score" in news.columns and news.height > 0:
-        # Aggregate sentiment per ticker per day
-        daily_sentiment = (
-            news.filter(pl.col("extracted_tickers") != "")
-            .with_columns(pl.col("extracted_tickers").str.split(",").alias("_tickers_list"))
-            .explode("_tickers_list")
-            .rename({"_tickers_list": "ticker"})
-            .group_by(["date", "ticker"])
-            .agg(
-                pl.col("sentiment_score").mean().alias("_daily_sentiment"),
-                pl.col("sentiment_score").count().alias("_news_count"),
+        if "sentiment_score" in scored_news.columns:
+            daily_sentiment = (
+                scored_news.filter(pl.col("extracted_tickers") != "")
+                .with_columns(pl.col("extracted_tickers").str.split(",").alias("_tickers_list"))
+                .explode("_tickers_list")
+                .rename({"_tickers_list": "ticker"})
+                .with_columns(pl.col("date").cast(pl.Date))
+                .group_by(["date", "ticker"])
+                .agg(
+                    pl.col("sentiment_score").mean().alias("_daily_sentiment"),
+                    pl.col("sentiment_score").count().cast(pl.Float64).alias("_news_count"),
+                )
             )
-        )
 
-        # Join to prices and compute rolling mean
-        prices = prices.sort(["ticker", "date"])
-        daily_sentiment = daily_sentiment.sort(["ticker", "date"])
-
-        prices = prices.join(daily_sentiment, on=["date", "ticker"], how="left")
-
-        prices = prices.with_columns(
-            pl.col("_daily_sentiment")
-            .rolling_mean(window_size=lookback, **min_kw(1))
-            .over("ticker")
-            .alias("alt_sentiment_ma"),
-            pl.col("_news_count")
-            .rolling_sum(window_size=lookback, **min_kw(1))
-            .over("ticker")
-            .alias("alt_news_volume"),
-        )
-
-        prices = prices.drop(["_daily_sentiment", "_news_count"])
+            prices = prices.with_columns(pl.col("date").cast(pl.Date)).sort(["ticker", "date"])
+            prices = prices.join(daily_sentiment, on=["date", "ticker"], how="left")
+            prices = prices.with_columns(
+                pl.col("_daily_sentiment")
+                .rolling_mean(window_size=lookback, **min_kw(1))
+                .over("ticker")
+                .alias("alt_sentiment_ma"),
+                pl.col("_news_count")
+                .rolling_sum(window_size=lookback, **min_kw(1))
+                .over("ticker")
+                .alias("alt_news_volume"),
+            ).drop(["_daily_sentiment", "_news_count"])
+        else:
+            prices = prices.with_columns(
+                pl.lit(None, dtype=pl.Float64).alias("alt_sentiment_ma"),
+                pl.lit(None, dtype=pl.Float64).alias("alt_news_volume"),
+            )
     else:
-        # Placeholder columns
         prices = prices.with_columns(
             pl.lit(None, dtype=pl.Float64).alias("alt_sentiment_ma"),
             pl.lit(None, dtype=pl.Float64).alias("alt_news_volume"),
         )
 
-    # Google Trends placeholder
-    prices = prices.with_columns(pl.lit(None, dtype=pl.Float64).alias("alt_gtrends"))
+    if "alt_gtrends" not in prices.columns:
+        prices = prices.with_columns(pl.lit(None, dtype=pl.Float64).alias("alt_gtrends"))
 
     return prices

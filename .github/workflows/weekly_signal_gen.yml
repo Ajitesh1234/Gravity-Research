@@ -38,7 +38,8 @@ jobs:
           mkdir -p artifacts/models artifacts/data output
 
           if gh release view "models" >/dev/null 2>&1; then
-            gh release download "models" -p "model.onnx" -D artifacts/models || echo "model.onnx not found"
+            gh release download "models" -p "*.onnx" -D artifacts/models || echo "onnx models not found"
+            gh release download "models" -p "ensemble_config.json" -D artifacts/models || echo "ensemble_config.json not found (single-model mode)"
             gh release download "models" -p "scaler.joblib" -D artifacts/models || echo "scaler.joblib not found"
             gh release download "models" -p "feature_list.json" -D artifacts/models || echo "feature_list.json not found"
           else
@@ -64,21 +65,22 @@ jobs:
           from pathlib import Path
           import joblib
           import numpy as np
-          import onnxruntime as ort
           import polars as pl
-          from feature_pipeline.compute_features import generate_inference_features
+          from feature_pipeline.compute_features import generate_universe_inference_features
+          from models.export.onnx_export import run_onnx_ensemble_inference
 
-          model_path = Path("artifacts/models/model.onnx")
-          scaler_path = Path("artifacts/models/scaler.joblib")
-          feat_list_path = Path("artifacts/models/feature_list.json")
+          model_dir = Path("artifacts/models")
+          model_path = model_dir / "model.onnx"
+          scaler_path = model_dir / "scaler.joblib"
+          feat_list_path = model_dir / "feature_list.json"
+          macro_path = Path("artifacts/data/macro_latest.parquet")
 
-          if not model_path.exists():
-              print("model.onnx missing; skipping inference.")
+          if not model_path.exists() and not (model_dir / "ensemble_config.json").exists():
+              print("No ONNX model or ensemble_config.json found; skipping inference.")
               raise SystemExit(0)
 
-          session = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
-          input_name = session.get_inputs()[0].name
           scaler = joblib.load(scaler_path) if scaler_path.exists() else None
+          macro_df = pl.read_parquet(macro_path) if macro_path.exists() else None
 
           today_str = date.today().strftime("%Y%m%d")
           rows = []
@@ -91,49 +93,27 @@ jobs:
               if df.height == 0 or "ticker" not in df.columns:
                   continue
 
-              for ticker in df["ticker"].unique().sort().to_list():
-                  sub = df.filter(pl.col("ticker") == ticker).sort("date")
-                  if sub.height < 30:
-                      continue
-                  latest_date = str(sub["date"].tail(1).item())
-                  raw_dict = {
-                      "date": sub["date"].to_list(),
-                      "open": sub["open"].to_list(),
-                      "high": sub["high"].to_list(),
-                      "low": sub["low"].to_list(),
-                      "close": sub["close"].to_list(),
-                      "volume": sub["volume"].to_list(),
-                  }
-                  x = generate_inference_features(
-                      ticker=ticker,
-                      target_date=latest_date,
-                      raw_data_dict=raw_dict,
-                      feature_list_path=feat_list_path if feat_list_path.exists() else None,
-                  )
-                  if scaler is not None:
-                      x = scaler.transform(x).astype(np.float32)
+              meta_df, X = generate_universe_inference_features(
+                  ohlcv_df=df,
+                  macro_df=macro_df,
+                  feature_list_path=feat_list_path if feat_list_path.exists() else None,
+                  min_history=30,
+              )
+              if meta_df.height == 0:
+                  continue
 
-                  outputs = session.run(None, {input_name: x})
-                  if len(outputs) > 1:
-                      probs_out = outputs[1]
-                      if isinstance(probs_out, list) and probs_out and isinstance(probs_out[0], dict):
-                          prob = float(probs_out[0].get(1, 0.0))
-                      elif isinstance(probs_out, np.ndarray) and probs_out.ndim == 2 and probs_out.shape[1] >= 2:
-                          prob = float(probs_out[0, 1])
-                      else:
-                          prob = float(np.asarray(outputs[0]).ravel()[0])
-                  else:
-                      raw_out = outputs[0]
-                      if raw_out.ndim == 2 and raw_out.shape[1] >= 2:
-                          prob = float(raw_out[0, 1])
-                      else:
-                          prob = float(np.asarray(raw_out).ravel()[0])
+              if scaler is not None:
+                  X = scaler.transform(X).astype(np.float32)
 
-                  signal = 1 if prob > 0.55 else (-1 if prob < 0.45 else 0)
+              probs = run_onnx_ensemble_inference(model_dir, X)
+
+              for i in range(meta_df.height):
+                  prob = float(probs[i])
+                  signal = 1 if prob > 0.58 else (-1 if prob < 0.42 else 0)
                   rows.append({
-                      "date": latest_date,
+                      "date": str(meta_df["date"][i]),
                       "asset_class": asset_class,
-                      "ticker": ticker,
+                      "ticker": str(meta_df["ticker"][i]),
                       "probability": round(prob, 6),
                       "signal": signal,
                   })

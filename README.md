@@ -56,17 +56,18 @@ flowchart LR
 | Path | Responsibility | Key Exports / Files |
 |---|---|---|
 | `configs/` | Declarative YAML configuration | `universe.yaml`, `features.yaml`, `training.yaml`, `simulation.yaml` |
-| `data/providers/` | Stateless pure functions returning `pl.DataFrame` | `yfinance_provider.py`, `nse_bhavcopy_provider.py`, `fred_provider.py`, `simfin_provider.py`, `news_provider.py`, `universe_provider.py` |
-| `features/` | Pure Polars expression factor library (no TA-Lib) | `technical.py`, `microstructure.py`, `fundamental.py`, `macro.py`, `alternative.py`, `_compat.py` |
-| `models/zoo/` | Sklearn-API wrappers + ONNX export | `base.py`, `lgbm_model.py`, `catboost_model.py`, `xgboost_model.py`, `tabnet_model.py` |
+| `data/providers/` | Stateless pure functions returning `pl.DataFrame` | `yfinance_provider.py`, `nse_bhavcopy_provider.py`, `fred_provider.py`, `edgar_provider.py`, `simfin_provider.py`, `news_provider.py`, `universe_provider.py` |
+| `data/storage/` | Remote artifact/dataset sync (zero local disk) | `hf_hub_sync.py` (`push_parquet_to_hf`, `pull_parquet_from_hf`, `push_model_bundle_to_hf`) |
+| `features/` | Pure Polars expression factor library (no TA-Lib) | `technical.py` (FFD), `microstructure.py`, `cross_sectional.py`, `fundamental.py`, `macro.py`, `alternative.py`, `sentiment_onnx.py`, `_compat.py` |
+| `models/zoo/` | Sklearn-API wrappers + ONNX export | `base.py`, `lgbm_model.py`, `catboost_model.py`, `xgboost_model.py`, `torch_mlp.py`, `tabnet_model.py` |
 | `models/regime/` | Market regime state estimation | `hmm_regime.py` (`HMMRegimeDetector` via `GaussianHMM`) |
-| `models/ensemble/` | Out-of-fold meta-learning | `stacking.py` (`StackingEnsemble` — Ridge / LightGBM) |
-| `models/export/` | ONNX serialization, validation, runtime inference | `onnx_export.py` (`export_sklearn_to_onnx`, `export_torch_to_onnx`, `validate_onnx_model`, `run_onnx_inference`) |
-| `simulation/` | Vectorized backtesting, validation, tearsheets | `engine.py`, `validation.py` (`CombinatorialPurgedKFold`), `metrics.py`, `reporting.py` |
-| `feature_pipeline/` | Standalone, zero-Colab inference package | `compute_features.py` (`generate_inference_features`), `requirements.txt` |
-| `research/colab_driver/` | Colab GPU execution drivers | `run_all_pipeline.ipynb` (single-session) + `00_setup_env.ipynb` … `06_simulation_analysis.ipynb` |
-| `.github/workflows/` | Automated CI/CD pipelines | `daily_etl.yml`, `weekly_signal_gen.yml`, `monthly_report.yml` |
-| `tests/unit/` | Offline mocked unit tests | `providers/test_*.py`, `test_technical_features.py` |
+| `models/ensemble/` | Out-of-fold calibrated meta-learning | `stacking.py` (`StackingEnsemble` — Logistic/Ridge/LGBM + Platt calibration) |
+| `models/export/` | ONNX serialization, validation, ensemble inference | `onnx_export.py` (`validate_onnx_model`, `run_onnx_inference`, `run_onnx_ensemble_inference`) |
+| `simulation/` | Vectorized backtesting, labeling, auditing | `engine.py` (hysteresis + Kelly), `labeling.py` (Triple Barrier + uniqueness), `validation.py` (`CombinatorialPurgedKFold`), `metrics.py`, `auditing.py`, `reporting.py` |
+| `feature_pipeline/` | Standalone, zero-Colab inference package | `compute_features.py` (`generate_inference_features`, `generate_universe_inference_features`), `requirements.txt` |
+| `research/colab_driver/` | Colab GPU execution drivers | `run_all_pipeline.ipynb` (single-session v2) + `00_setup_env.ipynb` … `06_simulation_analysis.ipynb` |
+| `.github/workflows/` | Automated CI/CD pipelines | `daily_etl.yml`, `weekly_signal_gen.yml`, `monthly_report.yml` (includes live IC audit) |
+| `tests/unit/` | Offline mocked unit tests | `providers/test_*.py`, `test_technical_features.py`, `test_nextgen_pipeline.py` |
 
 ---
 

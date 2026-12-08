@@ -35,6 +35,8 @@ risk:
   max_drawdown_stop: 0.15       # Stop trading at 15% DD
   kelly_fraction: 0.25          # Quarter-Kelly
   vol_target: 0.15              # 15% annualized vol target
+  entry_threshold: 0.58         # Hysteresis enter band
+  exit_threshold: 0.48          # Hysteresis exit band
   max_leverage: 1.0             # No leverage
   min_holding_period: 1         # Days
   max_correlated_positions: 10  # Max positions with corr > 0.7

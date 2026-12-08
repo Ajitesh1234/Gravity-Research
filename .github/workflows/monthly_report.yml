@@ -28,23 +28,29 @@ jobs:
       - name: Install dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements-gha.txt
+          pip install -r requirements-gha.txt scipy
 
-      - name: Aggregate signals and tearsheets
+      - name: Aggregate signals, live IC audit, and tearsheets
         env:
           GH_TOKEN: ${{ secrets.GH_PAT || secrets.GITHUB_TOKEN }}
+          PYTHONPATH: .
         run: |
-          mkdir -p reports
+          mkdir -p reports data_tmp
           if gh release view "reports" >/dev/null 2>&1; then
             gh release download "reports" -p "*.html" -D reports || true
+          fi
+          if gh release view "daily-data" >/dev/null 2>&1; then
+            gh release download "daily-data" -p "*_latest.parquet" -D data_tmp || true
           fi
 
           git fetch origin signals >/dev/null 2>&1 || true
           python - <<'EOF'
+          import io
           import subprocess
           from datetime import datetime, timezone
           from pathlib import Path
           import polars as pl
+          from simulation.auditing import audit_live_signals
 
           now_str = datetime.now(timezone.utc).strftime("%Y-%m")
           lines = [
@@ -61,10 +67,8 @@ jobs:
               lines.append("- No tearsheets uploaded to `reports` release yet.")
 
           lines.append("")
-          lines.append("## Signal Snapshot")
+          lines.append("## Latest Signal Snapshot")
           try:
-              subprocess.run(["git", "show", "origin/signals:signals/signals_latest.csv"],
-                             check=True, capture_output=True)
               raw = subprocess.check_output(["git", "show", "origin/signals:signals/signals_latest.csv"])
               df = pl.read_csv(raw)
               n_long = df.filter(pl.col("signal") > 0).height
@@ -74,6 +78,37 @@ jobs:
               lines.append(f"- Long signals: **{n_long}** | Short signals: **{n_short}** | Neutral: **{n_flat}**")
           except Exception:
               lines.append("- No `signals_latest.csv` found on `signals` branch yet.")
+
+          lines.append("")
+          lines.append("## Live Out-of-Sample Signal IC Audit (5-Day Horizon)")
+          try:
+              tree_out = subprocess.check_output(
+                  ["git", "ls-tree", "--name-only", "origin/signals", "signals/"], text=True
+              )
+              sig_frames = []
+              for fname in tree_out.splitlines():
+                  if fname.endswith(".csv") and "latest" not in fname:
+                      csv_bytes = subprocess.check_output(["git", "show", f"origin/signals:{fname}"])
+                      sig_frames.append(pl.read_csv(io.BytesIO(csv_bytes)))
+
+              price_frames = []
+              for pf in Path("data_tmp").glob("*_latest.parquet"):
+                  if not pf.name.startswith("features_") and not pf.name.startswith("macro"):
+                      price_frames.append(pl.read_parquet(pf).select(["date", "ticker", "close"]))
+
+              if sig_frames and price_frames:
+                  sig_all = pl.concat(sig_frames, how="diagonal_relaxed")
+                  prices_all = pl.concat(price_frames, how="diagonal_relaxed")
+                  audit = audit_live_signals(sig_all, prices_all, horizon_days=5)
+                  lines.append(f"- Evaluated rows: **{audit['n_scored']}**")
+                  lines.append(f"- Mean 5D Rank IC: **{audit['mean_rank_ic']}**")
+                  lines.append(f"- Directional Hit Rate: **{audit['hit_rate']}**")
+                  lines.append(f"- Long-Short 5D Spread: **{audit['long_short_spread']}**")
+                  lines.append(f"- Drift Status: **{audit['status']}**")
+              else:
+                  lines.append("- Insufficient historical signal snapshots or price parquets for live audit yet.")
+          except Exception as exc:
+              lines.append(f"- Live audit skipped: `{exc}`")
 
           Path("monthly_summary.md").write_text("\n".join(lines), encoding="utf-8")
           print("\n".join(lines))

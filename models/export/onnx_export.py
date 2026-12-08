@@ -1,7 +1,8 @@
-"""ONNX export utilities for sklearn, torch, and GBDT models."""
+"""ONNX export and calibrated multi-model ensemble inference utilities."""
 
 from __future__ import annotations
 
+import json
 import logging
 from pathlib import Path
 from typing import Any
@@ -17,19 +18,7 @@ def export_sklearn_to_onnx(
     input_dim: int,
     model_name: str = "model",
 ) -> None:
-    """Export an sklearn-compatible model to ONNX.
-
-    Parameters
-    ----------
-    model : sklearn estimator
-        Fitted sklearn model (or LightGBM/XGBoost sklearn wrapper).
-    path : str | Path
-        Output .onnx file path.
-    input_dim : int
-        Number of input features.
-    model_name : str
-        Name for the ONNX graph.
-    """
+    """Export an sklearn-compatible model to ONNX."""
     from skl2onnx import convert_sklearn
     from skl2onnx.common.data_types import FloatTensorType
 
@@ -51,19 +40,7 @@ def export_torch_to_onnx(
     input_shape: tuple[int, ...],
     model_name: str = "model",
 ) -> None:
-    """Export a PyTorch model to ONNX.
-
-    Parameters
-    ----------
-    model : torch.nn.Module
-        Fitted PyTorch model.
-    path : str | Path
-        Output .onnx file path.
-    input_shape : tuple
-        Shape of a single input sample (e.g. (n_features,)).
-    model_name : str
-        Name for the ONNX graph.
-    """
+    """Export a PyTorch model to ONNX."""
     import torch
 
     model.eval()
@@ -86,18 +63,7 @@ def export_torch_to_onnx(
 
 
 def validate_onnx_model(path: str | Path) -> bool:
-    """Validate that an ONNX model is well-formed.
-
-    Parameters
-    ----------
-    path : str | Path
-        Path to the .onnx file.
-
-    Returns
-    -------
-    bool
-        True if the model is valid.
-    """
+    """Validate that an ONNX model is well-formed."""
     import onnx
 
     try:
@@ -110,37 +76,81 @@ def validate_onnx_model(path: str | Path) -> bool:
         return False
 
 
+def _extract_positive_probs(outputs: list[Any]) -> np.ndarray:
+    """Extract (N, 2) probabilities cleanly from GBDT zipmap/tensor or PyTorch ONNX outputs."""
+    if len(outputs) > 1:
+        probs_out = outputs[1]
+        if isinstance(probs_out, list) and probs_out and isinstance(probs_out[0], dict):
+            return np.array([[float(d.get(0, 0.0)), float(d.get(1, 0.0))] for d in probs_out], dtype=np.float32)
+        if isinstance(probs_out, np.ndarray) and probs_out.ndim == 2:
+            return probs_out.astype(np.float32)
+    arr = np.asarray(outputs[0], dtype=np.float32)
+    if arr.ndim == 2 and arr.shape[1] >= 2:
+        return arr
+    p1 = arr.ravel()
+    return np.column_stack([1.0 - p1, p1]).astype(np.float32)
+
+
 def run_onnx_inference(
     model_path: str | Path,
     input_data: np.ndarray,
 ) -> np.ndarray:
-    """Run inference with an ONNX model via onnxruntime.
-
-    Parameters
-    ----------
-    model_path : str | Path
-        Path to the .onnx file.
-    input_data : np.ndarray
-        Input array, shape (n_samples, n_features), dtype float32.
-
-    Returns
-    -------
-    np.ndarray
-        Model output.
-    """
+    """Run CPU inference with an ONNX model via onnxruntime."""
     import onnxruntime as ort
 
-    session = ort.InferenceSession(str(model_path))
+    session = ort.InferenceSession(str(model_path), providers=["CPUExecutionProvider"])
     input_name = session.get_inputs()[0].name
 
     if input_data.dtype != np.float32:
         input_data = input_data.astype(np.float32)
 
     outputs = session.run(None, {input_name: input_data})
-    if len(outputs) > 1:
-        probs_out = outputs[1]
-        if isinstance(probs_out, list) and probs_out and isinstance(probs_out[0], dict):
-            return np.array([[d.get(0, 0.0), d.get(1, 0.0)] for d in probs_out], dtype=np.float32)
-        if isinstance(probs_out, np.ndarray) and probs_out.ndim == 2:
-            return probs_out.astype(np.float32)
-    return np.asarray(outputs[0])
+    return _extract_positive_probs(outputs)
+
+
+def run_onnx_ensemble_inference(
+    models_dir: str | Path,
+    input_data: np.ndarray,
+) -> np.ndarray:
+    """Score a calibrated multi-model ONNX ensemble if ``ensemble_config.json`` exists.
+
+    Falls back cleanly to ``model.onnx`` when single-model mode is active.
+    """
+    mdir = Path(models_dir)
+    cfg_path = mdir / "ensemble_config.json"
+
+    if not cfg_path.exists():
+        return run_onnx_inference(mdir / "model.onnx", input_data)[:, 1]
+
+    cfg = json.loads(cfg_path.read_text(encoding="utf-8"))
+    model_files: list[str] = cfg.get("models", [])
+    weights: list[float] = cfg.get("weights", [])
+
+    preds: list[np.ndarray] = []
+    valid_weights: list[float] = []
+    for fname, w in zip(model_files, weights):
+        fpath = mdir / fname
+        if fpath.exists():
+            p1 = run_onnx_inference(fpath, input_data)[:, 1].astype(np.float64)
+            preds.append(p1)
+            valid_weights.append(float(w))
+
+    if not preds:
+        return run_onnx_inference(mdir / "model.onnx", input_data)[:, 1]
+
+    mat = np.column_stack(preds)
+    w_arr = np.asarray(valid_weights, dtype=np.float64)
+    mode = cfg.get("mode", "equal_average")
+
+    if mode == "logistic_logits":
+        logits = mat @ w_arr + float(cfg.get("intercept", 0.0))
+        probs = 1.0 / (1.0 + np.exp(-np.clip(logits, -30.0, 30.0)))
+    else:
+        w_sum = max(float(np.sum(np.abs(w_arr))), 1e-10)
+        probs = (mat @ w_arr) / w_sum
+
+    if "platt_coef" in cfg and "platt_intercept" in cfg:
+        platt_logits = probs * float(cfg["platt_coef"]) + float(cfg["platt_intercept"])
+        probs = 1.0 / (1.0 + np.exp(-np.clip(platt_logits, -30.0, 30.0)))
+
+    return probs.astype(np.float32)

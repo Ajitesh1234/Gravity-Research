@@ -12,7 +12,12 @@ technical:
   atr_period: 14
   zscore_window: 20
   fracdiff_d: 0.4
+  fracdiff_thres: 0.001
   volume_sma_window: 20
+
+cross_sectional:
+  beta_window: 60
+  idio_window: 20
 
 fundamental:
   ratios:

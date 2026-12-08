@@ -108,6 +108,7 @@ jobs:
               from data.providers.yfinance_provider import fetch_yfinance_data
               from features.technical import compute_technical_features
               from features.microstructure import compute_microstructure_features
+              from features.cross_sectional import compute_cross_sectional_features
 
               tickers = universe[asset]
               df = fetch_yfinance_data(
@@ -126,6 +127,7 @@ jobs:
 
               featured = compute_technical_features(df, feat_cfg.get("technical", {}))
               featured = compute_microstructure_features(featured, feat_cfg.get("microstructure", {}))
+              featured = compute_cross_sectional_features(featured, feat_cfg.get("cross_sectional", {}))
 
               feat_dated = f"output/features_{asset}_{today}.parquet"
               feat_latest = f"output/features_{asset}_latest.parquet"
