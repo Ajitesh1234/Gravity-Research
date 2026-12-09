@@ -14,7 +14,7 @@ class LGBMModel(BaseModel):
 
     def __init__(self, params: dict[str, Any]) -> None:
         super().__init__(params)
-        self._early_stopping_rounds: int = params.pop("early_stopping_rounds", 100)
+        self._early_stopping_rounds: int = self.params.pop("early_stopping_rounds", 100)
 
     def fit(
         self,
