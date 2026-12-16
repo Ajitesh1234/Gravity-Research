@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import polars as pl
 
-from ._compat import min_kw
+from ._compat import r_mean, r_std, r_var
 
 
 def compute_cross_sectional_features(
@@ -62,13 +62,13 @@ def compute_cross_sectional_features(
     )
     df = df.with_columns(
         (
-            pl.col("_rm_cross").rolling_mean(window_size=beta_window, **min_kw(10)).over("ticker")
+            r_mean(pl.col("_rm_cross"), beta_window, 10).over("ticker")
             - (
-                pl.col("log_return").rolling_mean(window_size=beta_window, **min_kw(10)).over("ticker")
-                * pl.col("_mkt_ret").rolling_mean(window_size=beta_window, **min_kw(10)).over("ticker")
+                r_mean(pl.col("log_return"), beta_window, 10).over("ticker")
+                * r_mean(pl.col("_mkt_ret"), beta_window, 10).over("ticker")
             )
         ).alias("_cov_rm"),
-        pl.col("_mkt_ret").rolling_var(window_size=beta_window, **min_kw(10)).over("ticker").alias("_var_m"),
+        r_var(pl.col("_mkt_ret"), beta_window, 10).over("ticker").alias("_var_m"),
     )
     df = df.with_columns(
         (pl.col("_cov_rm") / pl.col("_var_m").clip(lower_bound=1e-10))
@@ -80,7 +80,7 @@ def compute_cross_sectional_features(
     )
     df = df.with_columns(
         (
-            pl.col("_idio_ret").rolling_std(window_size=idio_window, **min_kw(5)).over("ticker")
+            r_std(pl.col("_idio_ret"), idio_window, 5).over("ticker")
             * (252**0.5)
         ).alias(f"cs_idio_vol_{idio_window}")
     )

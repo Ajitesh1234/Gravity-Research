@@ -10,7 +10,6 @@ import io
 import logging
 import zipfile
 from datetime import date, datetime, timedelta
-from typing import Optional
 
 import polars as pl
 import requests
@@ -54,7 +53,7 @@ def _build_url(d: date) -> str:
     return f"{_BASE_URL}/{year}/{month}/cm{day_str}bhav.csv.zip"
 
 
-def _fetch_single_day(d: date, session: requests.Session) -> Optional[pl.DataFrame]:
+def _fetch_single_day(d: date, session: requests.Session) -> pl.DataFrame | None:
     """Download and parse bhavcopy for a single trading day."""
     # Skip weekends
     if d.weekday() >= 5:
@@ -145,8 +144,8 @@ def _fetch_single_day(d: date, session: requests.Session) -> Optional[pl.DataFra
 
 def fetch_nse_bhavcopy(
     start: str = "2020-01-01",
-    end: Optional[str] = None,
-    tickers: Optional[list[str]] = None,
+    end: str | None = None,
+    tickers: list[str] | None = None,
 ) -> pl.DataFrame:
     """Download NSE Bhavcopy data for a date range.
 

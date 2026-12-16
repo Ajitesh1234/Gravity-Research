@@ -21,7 +21,7 @@ class XGBoostModel(BaseModel):
         X: np.ndarray,
         y: np.ndarray,
         eval_set: list[tuple[np.ndarray, np.ndarray]] | None = None,
-    ) -> "XGBoostModel":
+    ) -> XGBoostModel:
         import xgboost as xgb
 
         objective = self.params.get("objective", "binary:logistic")

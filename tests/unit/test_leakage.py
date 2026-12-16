@@ -30,7 +30,7 @@ def _make_panel(n_days: int = 120, tickers: tuple[str, ...] = ("AAA", "BBB", "CC
             o = price
             c = price * math.exp(ret)
             h = max(o, c) * 1.01
-            l = min(o, c) * 0.99
+            low_p = min(o, c) * 0.99
             v = float(rng.integers(500_000, 2_000_000))
             rows.append(
                 {
@@ -38,7 +38,7 @@ def _make_panel(n_days: int = 120, tickers: tuple[str, ...] = ("AAA", "BBB", "CC
                     "ticker": ticker,
                     "open": o,
                     "high": h,
-                    "low": l,
+                    "low": low_p,
                     "close": c,
                     "volume": v,
                 }

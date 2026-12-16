@@ -15,7 +15,6 @@ def compute_fundamental_features(
     config: dict | None = None,
 ) -> pl.DataFrame:
     """Compute fundamental quality, value, and accruals features with PIT alignment."""
-    cfg = config or {}
     default_cols = [
         "f_pe",
         "f_pb",

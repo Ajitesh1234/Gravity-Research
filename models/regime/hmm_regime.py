@@ -88,7 +88,7 @@ class HMMRegimeDetector:
             filtered[t] = np.exp(log_alpha)
 
         if self.state_order_ is not None:
-            filtered = filtered[:, self.state_order_]
+            return np.asarray(filtered[:, self.state_order_], dtype=np.float64)
         return filtered
 
     def predict_filtered(self, features: np.ndarray) -> np.ndarray:

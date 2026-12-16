@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 from datetime import date
-from typing import Any, Optional
+from typing import Any
 
 import polars as pl
 import yfinance as yf
@@ -125,7 +125,7 @@ def _to_polars_multi(raw: Any, tickers: list[str]) -> pl.DataFrame:
 def fetch_yfinance_data(
     tickers: list[str],
     start: str = "2010-01-01",
-    end: Optional[str] = None,
+    end: str | None = None,
     interval: str = "1d",
     batch_size: int = 50,
 ) -> pl.DataFrame:
@@ -175,10 +175,7 @@ def fetch_yfinance_data(
                 logger.warning("Empty data for batch %d", batch_num)
                 continue
 
-            if len(batch) == 1:
-                df = _to_polars_single(raw, batch[0])
-            else:
-                df = _to_polars_multi(raw, batch)
+            df = _to_polars_single(raw, batch[0]) if len(batch) == 1 else _to_polars_multi(raw, batch)
 
             if df.height > 0:
                 all_frames.append(df)

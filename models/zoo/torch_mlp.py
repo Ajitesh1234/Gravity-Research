@@ -71,7 +71,7 @@ class TorchMLPModel(BaseModel):
         y: np.ndarray,
         eval_set: list[tuple[np.ndarray, np.ndarray]] | None = None,
         sample_weight: np.ndarray | None = None,
-    ) -> "TorchMLPModel":
+    ) -> TorchMLPModel:
         import torch
         import torch.nn as nn
         from torch.utils.data import DataLoader, TensorDataset
@@ -165,17 +165,29 @@ class TorchMLPModel(BaseModel):
     def to_onnx(self, path: str, input_dim: int) -> None:
         assert self.fitted, "Model must be fitted first"
         import inspect
+
         import torch
 
         self.model.cpu().eval()
         dummy = torch.zeros(1, input_dim, dtype=torch.float32)
-        export_kwargs: dict[str, Any] = {
-            "input_names": ["X"],
-            "output_names": ["probabilities"],
-            "dynamic_axes": {"X": {0: "batch_size"}, "probabilities": {0: "batch_size"}},
-            "opset_version": 13,
-        }
         if "dynamo" in inspect.signature(torch.onnx.export).parameters:
-            export_kwargs["dynamo"] = False
-
-        torch.onnx.export(self.model, dummy, path, **export_kwargs)
+            torch.onnx.export(
+                self.model,
+                (dummy,),
+                path,
+                input_names=["X"],
+                output_names=["probabilities"],
+                dynamic_axes={"X": {0: "batch_size"}, "probabilities": {0: "batch_size"}},
+                opset_version=13,
+                dynamo=False,
+            )
+        else:
+            torch.onnx.export(
+                self.model,
+                (dummy,),
+                path,
+                input_names=["X"],
+                output_names=["probabilities"],
+                dynamic_axes={"X": {0: "batch_size"}, "probabilities": {0: "batch_size"}},
+                opset_version=13,
+            )

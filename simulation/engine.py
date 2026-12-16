@@ -114,10 +114,7 @@ def _pivot_aligned(df: pl.DataFrame, col: str, dates: pd.DatetimeIndex, tickers:
     d_idx = pd.to_datetime(wide["date"].to_list())
     cols = [c for c in wide.columns if c != "date"]
     pdf = pd.DataFrame(wide.select(cols).to_numpy(), index=d_idx, columns=cols).reindex(index=dates, columns=tickers)
-    if fill is None:
-        pdf = pdf.ffill()
-    else:
-        pdf = pdf.fillna(fill)
+    pdf = pdf.ffill() if fill is None else pdf.fillna(fill)
     return pdf.to_numpy(dtype=np.float64)
 
 

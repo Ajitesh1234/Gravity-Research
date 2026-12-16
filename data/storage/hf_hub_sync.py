@@ -10,14 +10,13 @@ from __future__ import annotations
 import logging
 import os
 from pathlib import Path
-from typing import Optional
 
 import polars as pl
 
 logger = logging.getLogger(__name__)
 
 
-def _resolve_token(token: Optional[str]) -> Optional[str]:
+def _resolve_token(token: str | None) -> str | None:
     return token or os.environ.get("HF_TOKEN")
 
 
@@ -26,7 +25,7 @@ def push_parquet_to_hf(
     repo_id: str,
     path_in_repo: str,
     repo_type: str = "dataset",
-    token: Optional[str] = None,
+    token: str | None = None,
     tmp_dir: str | Path = "/tmp",
 ) -> str:
     """Serialize a Polars DataFrame to temporary Parquet and upload to HF Hub."""
@@ -57,7 +56,7 @@ def pull_parquet_from_hf(
     repo_id: str,
     path_in_repo: str,
     repo_type: str = "dataset",
-    token: Optional[str] = None,
+    token: str | None = None,
     cache_dir: str | Path = "/tmp/hf_cache",
 ) -> pl.DataFrame:
     """Download a Parquet file from HF Hub into ephemeral storage and load as Polars."""
@@ -76,7 +75,7 @@ def pull_parquet_from_hf(
 def push_model_bundle_to_hf(
     model_dir: str | Path,
     repo_id: str,
-    token: Optional[str] = None,
+    token: str | None = None,
 ) -> str:
     """Upload ONNX models, scalers, and ensemble metadata folder to an HF Model repo."""
     from huggingface_hub import HfApi

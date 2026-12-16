@@ -32,6 +32,7 @@ def export_finbert_int8_onnx(
 ) -> Path:
     """Export and INT8-quantize FinBERT in Colab for lightweight CPU inference."""
     import inspect
+
     import torch
     from onnxruntime.quantization import QuantType, quantize_dynamic
     from transformers import AutoModelForSequenceClassification, AutoTokenizer
@@ -48,25 +49,35 @@ def export_finbert_int8_onnx(
     tokenizer.save_pretrained(str(out))
     dummy = tokenizer("Markets rallied after strong earnings.", return_tensors="pt", padding="max_length", max_length=64)
 
-    export_kwargs = {
-        "input_names": ["input_ids", "attention_mask"],
-        "output_names": ["logits"],
-        "dynamic_axes": {
-            "input_ids": {0: "batch_size", 1: "seq_len"},
-            "attention_mask": {0: "batch_size", 1: "seq_len"},
-            "logits": {0: "batch_size"},
-        },
-        "opset_version": 14,
-    }
     if "dynamo" in inspect.signature(torch.onnx.export).parameters:
-        export_kwargs["dynamo"] = False
-
-    torch.onnx.export(
-        model,
-        (dummy["input_ids"], dummy["attention_mask"]),
-        str(fp32_path),
-        **export_kwargs,
-    )
+        torch.onnx.export(
+            model,
+            (dummy["input_ids"], dummy["attention_mask"]),
+            str(fp32_path),
+            input_names=["input_ids", "attention_mask"],
+            output_names=["logits"],
+            dynamic_axes={
+                "input_ids": {0: "batch_size", 1: "seq_len"},
+                "attention_mask": {0: "batch_size", 1: "seq_len"},
+                "logits": {0: "batch_size"},
+            },
+            opset_version=14,
+            dynamo=False,
+        )
+    else:
+        torch.onnx.export(
+            model,
+            (dummy["input_ids"], dummy["attention_mask"]),
+            str(fp32_path),
+            input_names=["input_ids", "attention_mask"],
+            output_names=["logits"],
+            dynamic_axes={
+                "input_ids": {0: "batch_size", 1: "seq_len"},
+                "attention_mask": {0: "batch_size", 1: "seq_len"},
+                "logits": {0: "batch_size"},
+            },
+            opset_version=14,
+        )
     quantize_dynamic(str(fp32_path), str(int8_path), weight_type=QuantType.QInt8)
     fp32_path.unlink(missing_ok=True)
     logger.info("Exported INT8 FinBERT ONNX to %s", int8_path)

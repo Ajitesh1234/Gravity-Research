@@ -80,6 +80,7 @@ All providers are **stateless** and return canonical **Polars DataFrames** (`dat
 | `yfinance_provider.py` | `fetch_yfinance_data()` | `date (Date), ticker (Utf8), open, high, low, close, volume (Float64)` | Batched (`batch_size=50`), `auto_adjust=True`, multi-threaded |
 | `nse_bhavcopy_provider.py` | `fetch_nse_bhavcopy()` | `date, ticker, open, high, low, close, volume` | Fetches `archives.nseindia.com` ZIPs, skips weekends/404 holidays, filters `SERIES == "EQ"`, retries 3× |
 | `fred_provider.py` | `fetch_fred_series()` | `date (Date), series_id (Utf8), value (Float64)` | Long-format macro series via `pandas-datareader`; requires `FRED_API_KEY` |
+| `edgar_provider.py` | `fetch_sec_edgar_fundamentals()` | `ticker, pit_date (Date), revenue, net_income, gross_profit, ...` | Free SEC XBRL Company Facts API (`data.sec.gov`) aligned strictly on SEC `filed` date |
 | `simfin_provider.py` | `load_simfin_data()` | SimFin columns + `pit_date (Date)` | Point-in-Time alignment using **Publish Date** (or fiscal date + 90d lag fallback) |
 | `news_provider.py` | `fetch_news_rss()` | `date, title, link, source_feed, extracted_tickers` | Parses RSS/Atom XML + regex ticker extraction |
 | `universe_provider.py` | `fetch_sp500_tickers()`, `fetch_nifty50_tickers()` | `list[str]` | Fetches Wikipedia S&P 500 / NSE Nifty 50 CSV with fallback to `configs/universe.yaml` |
@@ -100,50 +101,53 @@ All factor calculations are written in **pure Polars expressions** (`pl.Expr` pa
    - `log_return`: $\ln(C_t / C_{t-1})$
    - `realized_vol_{w}` ($w \in \{5, 10, 20, 60, 120, 252\}$): annualized rolling return std ($\times \sqrt{252}$)
    - `rsi_14`: Wilder EWM RSI
-   - `macd_line`, `macd_signal`, `macd_histogram`: EMA(12) − EMA(26), EMA(9) signal
+   - `macd_line`, `macd_signal`, `macd_histogram`: close-normalized EMA(12) − EMA(26), EMA(9) signal
    - `bb_middle`, `bb_upper`, `bb_lower`, `bb_pct_b`: 20-day, 2.0σ Bollinger Bands & %B
-   - `atr_14`: EWM Average True Range
-   - `obv`, `vwap`: On-Balance Volume & cumulative typical-price VWAP
-   - `zscore_20`, `momentum_{w}`, `volume_sma_ratio`, `high_low_range`, `close_to_high`, `close_to_low`, `gap`, `fracdiff_close`
+   - `atr_14`: close-normalized EWM Average True Range
+   - `obv`, `obv_zscore_20`, `vwap`, `close_to_vwap`: bounded 20-day rolling OBV & VWAP (start-date invariant after warmup)
+   - `zscore_20`, `momentum_{w}`, `volume_sma_ratio`, `high_low_range`, `close_to_high`, `close_to_low`, `gap`, `fracdiff_close` (Fixed-Width Fractional Differentiation on $\ln(\text{close})$, $d=0.4$)
 2. **Microstructure (`features/microstructure.py`):**
    - `ms_amihud_illiquidity`: rolling $|r_t| / (V_t \cdot P_t) \times 10^6$
    - `ms_roll_spread`: Roll (1984) effective spread $2\sqrt{-\text{Cov}(\Delta P_t, \Delta P_{t-1})}$
-   - `ms_volume_bucket`: cumulative volume clock bucket (`vpin_buckets=50`)
+   - `ms_volume_bucket`: causal 60-day trailing rolling-max quantized volume intensity (`0..49`)
    - `ms_kyle_lambda`: rolling $\text{Cov}(\Delta P, \text{SignedVol}) / \text{Var}(\text{SignedVol})$
-   - `ms_close_to_vwap`: normalized distance from VWAP
-3. **Fundamental (`features/fundamental.py`):**
-   - `f_pe`, `f_pb`, `f_ps`, `f_roe`, `f_roa`, `f_debt_equity`, `f_current_ratio`, `f_gross_margin`, `f_operating_margin`, `f_fcf_yield`, `f_ev_ebitda`
+   - `ms_close_to_vwap`: normalized distance from 20-day rolling VWAP
+3. **Cross-Sectional (`features/cross_sectional.py`):**
+   - `cs_beta_60`, `cs_idio_vol_20`, `cs_risk_adj_mom_20/60`, `cs_zscore_ret_1d`, and per-date centered ranks (`cs_rank_mom_20`, `cs_rank_mom_60`, `cs_rank_vol_20`, `cs_rank_rsi_14`, `cs_rank_volume_ratio`, `cs_rank_amihud`)
+4. **Fundamental (`features/fundamental.py`):**
+   - `f_pe`, `f_pb`, `f_ps`, `f_roe`, `f_roa`, `f_debt_equity`, `f_current_ratio`, `f_gross_margin`, `f_operating_margin`, `f_fcf_yield`, `f_ev_ebitda`, `f_gross_profitability`, `f_sloan_accruals`
    - Joined strictly via backward `join_asof(left_on="date", right_on="pit_date", by="ticker")` to eliminate lookahead bias.
-4. **Macro (`features/macro.py`):**
+5. **Macro (`features/macro.py`):**
    - `m_yield_curve_slope` (`DGS10 - DGS2`), `m_yield_curve_curvature` (`2*DGS10 - DGS2 - DGS30`), `m_vix_zscore`, `m_real_rate` (`DGS10 - CPI_YoY`), `m_ted_spread_proxy` (`DGS2 - DFF`), `m_dollar_momentum`
    - Joined via backward `join_asof` on date.
-5. **Alternative (`features/alternative.py`):**
-   - Rolling ticker sentiment & news volume aggregation (`alt_sentiment_ma`, `alt_news_volume`, `alt_gtrends` placeholder).
+6. **Alternative (`features/alternative.py`, `features/sentiment_onnx.py`):**
+   - `alt_sentiment_ma`, `alt_news_volume` scored via INT8 FinBERT ONNX (`FinBERTOnnxScorer`) or deterministic financial-lexicon fallback; `alt_gtrends` placeholder.
 
 ---
 
 ## Modeling, Validation & ONNX Export (`models/`, `simulation/`)
 
 ### Validation & Labeling
-- **Triple Barrier Labeling (`configs/training.yaml`):** Volatility-scaled profit-take (`1.5×`) / stop-loss (`1.0×`) barriers over a `20`-day holding horizon (`realized_vol_20`).
-- **Combinatorial Purged K-Fold (`simulation/validation.py`):** `CombinatorialPurgedKFold(n_splits=5, n_test_groups=2, purge_gap=10, embargo_pct=0.01)` generates $\binom{5}{2} = 10$ leakage-free splits with boundary purging and post-test embargo.
-- **Regime Detection (`models/regime/hmm_regime.py`):** 3-state `GaussianHMM` fit on market volatility (`HMMRegimeDetector`).
+- **Triple Barrier Labeling (`simulation/labeling.py`):** Path-dependent daily high/low first-touch scan over `max_holding_days=20` with profit-take (`1.5×`) / stop-loss (`1.0×`), cross-sectional median excess-return adjustment, and concurrency-based `sample_weight`.
+- **Combinatorial Purged K-Fold (`simulation/validation.py`):** `CombinatorialPurgedKFold.from_training_config()` enforces `purge_gap >= max_holding_days` (`20` trading days), splits strictly by trading **date** (never splitting one date across train/test), and applies post-test embargo.
+- **Regime Detection (`models/regime/hmm_regime.py`):** Causal forward-only filtered 3-state `GaussianHMM` (`predict_filtered_proba`, `expanding_refit_filter`) over `[realized_vol_20, m_yield_curve_slope, m_vix_zscore]`.
 
 ### Model Zoo & ONNX Contract
-- **Wrappers (`models/zoo/`):** Unified `BaseModel` (`fit`, `predict`, `predict_proba`, `feature_importance`, `to_onnx`) for `LGBMModel`, `CatBoostModel`, `XGBoostModel`, and `TabNetModel`.
-- **Stacking (`models/ensemble/stacking.py`):** `StackingEnsemble` trains a `ridge` or `lgbm` meta-learner on OOF probability predictions.
+- **Wrappers (`models/zoo/`):** Unified `BaseModel` (`fit`, `predict`, `predict_proba`, `feature_importance`, `to_onnx`) for `LGBMModel`, `CatBoostModel`, `XGBoostModel`, `TorchMLPModel`, and `TabNetModel`.
+- **Stacking (`models/ensemble/stacking.py`):** `StackingEnsemble` supports `logistic`, `ridge`, or `lgbm` meta-learners with Platt calibration and `export_blend_config()`.
 - **ONNX Serialization (`models/export/onnx_export.py`):**
   - `LGBMModel` / `XGBoostModel` export via `onnxmltools` (`onnxmltools.convert.common.data_types.FloatTensorType`, `target_opset=13`).
-  - `CatBoostModel` exports via native `save_model(..., format="onnx")`.
-  - `run_onnx_inference()` and `weekly_signal_gen.yml` automatically handle `zipmap=True` (`list[dict]`), `zipmap=False` (`(N, 2)` float array), and scalar outputs (`(N,)`).
+  - `CatBoostModel` exports via native `save_model(..., format="onnx")`; `TorchMLPModel` exports with `dynamo=False` compatibility.
+  - `run_onnx_inference()` and `run_onnx_ensemble_inference()` handle `zipmap=True` (`list[dict]`), `zipmap=False` (`(N, 2)` float array), and scalar outputs (`(N,)`).
 
 ### Backtesting & Statistical Significance (`simulation/`)
-- **VectorBT Engine (`simulation/engine.py`):** `run_backtest()` aligns OHLCV prices and signals on a `DatetimeIndex`, applies per-asset transaction costs (`spread_bps/2 + slippage_bps + commission + stt`), and runs `vbt.Portfolio.from_signals(..., size_type="percent")`.
+- **Next-Open Engine (`simulation/engine.py`):** `run_backtest()` executes day-$t$ signals at `open[t+1]` with per-asset spread, commission, taxes (`STT`, `GST`, `stamp_duty`), Amihud/dollar-volume liquidity slippage, overnight gap-risk penalty, hysteresis buffering, and volatility-targeted fractional Kelly sizing.
 - **Statistical Metrics (`simulation/metrics.py`):**
-  - `probabilistic_sharpe_ratio()` (Bailey & López de Prado, 2012) — adjusts for skewness and kurtosis.
-  - `deflated_sharpe_ratio()` (Bailey & López de Prado, 2014) — corrects for multiple-testing bias across `n_trials`.
-  - `monte_carlo_simulation()` — 1,000-path wealth & drawdown distribution.
-  - `factor_exposure()` — OLS alpha, factor betas, $R^2$, residual volatility.
+  - `probabilistic_sharpe_ratio()` (Pearson kurtosis `fisher=False`, Bailey & López de Prado, 2012)
+  - `deflated_sharpe_ratio()` (Bailey & López de Prado, 2014)
+  - `probability_of_backtest_overfitting()` (CSCV, Bailey et al., 2017)
+  - `whites_reality_check()` & `hansens_spa_test()` (stationary bootstrap)
+  - `monte_carlo_simulation()` & `factor_exposure()`
 - **Tearsheets (`simulation/reporting.py`):** `compute_summary_metrics()` + `generate_tearsheet()` (QuantStats HTML).
 
 ---
@@ -177,8 +181,8 @@ Enforces strict `date <= target_date` filtering to prevent lookahead at inferenc
 | Workflow | Trigger | Job Flow | Outputs |
 |---|---|---|---|
 | `daily_etl.yml` | Push to `main`, Weekdays `06:00 UTC`, `workflow_dispatch` | `setup` creates dynamic matrix & `daily-data` release → `etl` fetches OHLCV/macro + computes technical & microstructure features | `{asset}_latest.parquet`, `features_{asset}_latest.parquet`, `features_{asset}_YYYYMMDD.parquet` in Release `daily-data` |
-| `weekly_signal_gen.yml` | Sundays `06:00 UTC`, `workflow_dispatch` | Downloads Release `models` + `*_latest.parquet` → runs `generate_inference_features()` + `onnxruntime` CPU inference | `signals_YYYYMMDD.csv` (30-day GH Artifact) + committed to `signals` branch (`signals/signals_latest.csv`) |
-| `monthly_report.yml` | 1st of month `08:00 UTC`, `workflow_dispatch` | Downloads Release `reports` HTMLs + reads `origin/signals:signals/signals_latest.csv` | Opens a `Monthly Research Summary` GitHub Issue |
+| `weekly_signal_gen.yml` | Sundays `06:00 UTC`, `workflow_dispatch` | Downloads Release `models` + `*_latest.parquet` → runs `generate_universe_inference_features()` + `run_onnx_ensemble_inference()` | `signals_YYYYMMDD.csv` (30-day GH Artifact) + committed to `signals` branch (`signals/signals_latest.csv`) |
+| `monthly_report.yml` | 1st of month `08:00 UTC`, `workflow_dispatch` | Downloads Release `reports` HTMLs + runs `audit_live_signals()` against `origin/signals` | Opens a `Monthly Research Summary` GitHub Issue |
 
 ---
 
@@ -197,6 +201,16 @@ Add Colab Secrets **`GITHUB_USER`** and **`GH_TOKEN`**, then open [`research/col
 - Uses `/content/data` (Colab VM disk) for Parquet files so Google Drive only stores `model.onnx`, `scaler.joblib`, `feature_list.json`, and `tearsheet.html`.
 - Runs Setup → Rank IC EDA → Triple Barrier + HMM → Optuna + CPCV → ONNX Export & Validation → Release `models` Upload → VectorBT OOS Backtest & Tearsheet in **one GPU session**.
 - Disconnect the Colab runtime (**Runtime → Disconnect and delete runtime**) when done to preserve free GPU quota.
+
+---
+
+## Limitations & Research Disclaimers
+
+1. **Survivorship Bias (Tier A Static Universes):** `configs/universe.yaml` evaluates 50 surviving US equities and 50 surviving Nifty 50 equities backfilled to `2010-01-01`. Delisted, acquired, or bankrupt constituents are absent from free `yfinance` feeds, so absolute long-only backtest returns are positively biased relative to point-in-time historical membership.
+2. **Adjusted-Close & Corporate-Action Backfill:** `yfinance` `auto_adjust=True` retroactively adjusts historical OHLC prices for splits and dividends; micro-cap liquidity and historical tick-size constraints are approximated only via Amihud/gap penalties.
+3. **Free-Tier Data & Rate Limits:** NSE Bhavcopy archives and SEC EDGAR endpoints impose rate limits and occasional schema shifts (e.g., NSE UDiFF format); FRED `macro` skips gracefully if `FRED_API_KEY` is absent.
+4. **No Short-Borrow / Margin Modeling in Default Sim:** Default long/flat hysteresis simulation models equity transaction costs, taxes, and overnight gap penalties, but does not model stock-loan availability or margin calls.
+5. **Research Only:** Nothing in this repository constitutes financial, investment, or tax advice. All signals and backtests are strictly for quantitative research.
 
 ---
 

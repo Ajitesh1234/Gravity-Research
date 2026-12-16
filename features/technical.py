@@ -9,7 +9,7 @@ from __future__ import annotations
 import numpy as np
 import polars as pl
 
-from ._compat import min_kw
+from ._compat import r_mean, r_std, r_sum
 
 
 def fracdiff_weights(d: float = 0.4, thres: float = 1e-4, max_width: int = 100) -> np.ndarray:
@@ -72,9 +72,7 @@ def compute_technical_features(
     for w in windows:
         df = df.with_columns(
             (
-                pl.col("log_return")
-                .rolling_std(window_size=w, **min_kw(max(2, w // 2)))
-                .over("ticker")
+                r_std(pl.col("log_return"), w, max(2, w // 2)).over("ticker")
                 * (252**0.5)
             ).alias(f"realized_vol_{w}")
         )
@@ -111,8 +109,8 @@ def compute_technical_features(
 
     # ── 5. Bollinger Bands ──────────────────────────────────────────────────
     df = df.with_columns(
-        pl.col("close").rolling_mean(window_size=bb_period, **min_kw(1)).over("ticker").alias("bb_middle"),
-        pl.col("close").rolling_std(window_size=bb_period, **min_kw(2)).over("ticker").alias("_bb_std"),
+        r_mean(pl.col("close"), bb_period, 1).over("ticker").alias("bb_middle"),
+        r_std(pl.col("close"), bb_period, 2).over("ticker").alias("_bb_std"),
     )
     df = df.with_columns(
         (pl.col("bb_middle") + bb_std * pl.col("_bb_std")).alias("bb_upper"),
@@ -152,12 +150,12 @@ def compute_technical_features(
         .alias("_obv_delta")
     )
     df = df.with_columns(
-        pl.col("_obv_delta").rolling_sum(window_size=obv_window, **min_kw(1)).over("ticker").alias("obv")
+        r_sum(pl.col("_obv_delta"), obv_window, 1).over("ticker").alias("obv")
     )
     df = df.with_columns(
         (
-            (pl.col("obv") - pl.col("obv").rolling_mean(window_size=obv_window, **min_kw(1)).over("ticker"))
-            / pl.col("obv").rolling_std(window_size=obv_window, **min_kw(2)).over("ticker").clip(lower_bound=1.0)
+            (pl.col("obv") - r_mean(pl.col("obv"), obv_window, 1).over("ticker"))
+            / r_std(pl.col("obv"), obv_window, 2).over("ticker").clip(lower_bound=1.0)
         ).alias("obv_zscore_20")
     )
     df = df.drop(["_obv_delta"])
@@ -168,8 +166,8 @@ def compute_technical_features(
     )
     df = df.with_columns(
         (
-            pl.col("_pv").rolling_sum(window_size=vwap_window, **min_kw(1)).over("ticker")
-            / pl.col("volume").rolling_sum(window_size=vwap_window, **min_kw(1)).over("ticker").clip(lower_bound=1.0)
+            r_sum(pl.col("_pv"), vwap_window, 1).over("ticker")
+            / r_sum(pl.col("volume"), vwap_window, 1).over("ticker").clip(lower_bound=1.0)
         ).alias("vwap")
     )
     df = df.with_columns(
@@ -180,11 +178,8 @@ def compute_technical_features(
     # ── 9. Z-Score ──────────────────────────────────────────────────────────
     df = df.with_columns(
         (
-            (pl.col("close") - pl.col("close").rolling_mean(window_size=zscore_window, **min_kw(1)).over("ticker"))
-            / pl.col("close")
-            .rolling_std(window_size=zscore_window, **min_kw(2))
-            .over("ticker")
-            .clip(lower_bound=1e-10)
+            (pl.col("close") - r_mean(pl.col("close"), zscore_window, 1).over("ticker"))
+            / r_std(pl.col("close"), zscore_window, 2).over("ticker").clip(lower_bound=1e-10)
         ).alias(f"zscore_{zscore_window}")
     )
 
@@ -198,10 +193,7 @@ def compute_technical_features(
     df = df.with_columns(
         (
             pl.col("volume")
-            / pl.col("volume")
-            .rolling_mean(window_size=vol_sma_window, **min_kw(1))
-            .over("ticker")
-            .clip(lower_bound=1.0)
+            / r_mean(pl.col("volume"), vol_sma_window, 1).over("ticker").clip(lower_bound=1.0)
         ).alias("volume_sma_ratio")
     )
 

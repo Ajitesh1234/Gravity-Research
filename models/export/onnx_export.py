@@ -42,6 +42,7 @@ def export_torch_to_onnx(
 ) -> None:
     """Export a PyTorch model to ONNX."""
     import inspect
+
     import torch
 
     model.eval()
@@ -50,16 +51,27 @@ def export_torch_to_onnx(
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
 
-    export_kwargs: dict[str, Any] = {
-        "input_names": ["input"],
-        "output_names": ["output"],
-        "dynamic_axes": {"input": {0: "batch_size"}, "output": {0: "batch_size"}},
-        "opset_version": 13,
-    }
     if "dynamo" in inspect.signature(torch.onnx.export).parameters:
-        export_kwargs["dynamo"] = False
-
-    torch.onnx.export(model, dummy, str(path), **export_kwargs)
+        torch.onnx.export(
+            model,
+            (dummy,),
+            str(path),
+            input_names=["input"],
+            output_names=["output"],
+            dynamic_axes={"input": {0: "batch_size"}, "output": {0: "batch_size"}},
+            opset_version=13,
+            dynamo=False,
+        )
+    else:
+        torch.onnx.export(
+            model,
+            (dummy,),
+            str(path),
+            input_names=["input"],
+            output_names=["output"],
+            dynamic_axes={"input": {0: "batch_size"}, "output": {0: "batch_size"}},
+            opset_version=13,
+        )
 
     logger.info("Exported torch model to %s", path)
 
@@ -130,7 +142,7 @@ def run_onnx_ensemble_inference(
 
     preds: list[np.ndarray] = []
     valid_weights: list[float] = []
-    for fname, w in zip(model_files, weights):
+    for fname, w in zip(model_files, weights, strict=False):
         fpath = mdir / fname
         if fpath.exists():
             p1 = run_onnx_inference(fpath, input_data)[:, 1].astype(np.float64)

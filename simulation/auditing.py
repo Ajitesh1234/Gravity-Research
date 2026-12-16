@@ -86,9 +86,11 @@ def audit_live_signals(
     else:
         hit_rate = float(((joined["probability"].to_numpy() - 0.5) * joined["realized_fwd_ret"].to_numpy() > 0).mean())
 
-    longs = joined.filter(pl.col("signal") > 0)["realized_fwd_ret"].mean()
-    shorts = joined.filter(pl.col("signal") < 0)["realized_fwd_ret"].mean()
-    ls_spread = float((longs or 0.0) - (shorts or 0.0))
+    longs = joined.filter(pl.col("signal") > 0)["realized_fwd_ret"].to_numpy()
+    shorts = joined.filter(pl.col("signal") < 0)["realized_fwd_ret"].to_numpy()
+    long_mean = float(np.nanmean(longs)) if len(longs) > 0 else 0.0
+    short_mean = float(np.nanmean(shorts)) if len(shorts) > 0 else 0.0
+    ls_spread = long_mean - short_mean
 
     status = "OK" if mean_ic >= ic_drift_threshold else "RETRAIN_RECOMMENDED"
     return {

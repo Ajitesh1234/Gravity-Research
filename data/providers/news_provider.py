@@ -9,9 +9,8 @@ from __future__ import annotations
 import logging
 import re
 import xml.etree.ElementTree as ET
-from datetime import datetime, timedelta, timezone
+from datetime import UTC, datetime, timedelta
 from email.utils import parsedate_to_datetime
-from typing import Optional
 
 import polars as pl
 import requests
@@ -70,10 +69,7 @@ def _parse_rss_feed(
 
             # Get link
             link_el = item.find("link") or item.find("{http://www.w3.org/2005/Atom}link")
-            if link_el is not None:
-                link = link_el.text or link_el.get("href", "")
-            else:
-                link = ""
+            link = link_el.text or link_el.get("href", "") if link_el is not None else ""
 
             # Get date
             pub_el = item.find("pubDate") or item.find("{http://www.w3.org/2005/Atom}published")
@@ -84,13 +80,13 @@ def _parse_rss_feed(
                     try:
                         pub_date = datetime.fromisoformat(pub_el.text.replace("Z", "+00:00"))
                     except Exception:
-                        pub_date = datetime.now(timezone.utc)
+                        pub_date = datetime.now(UTC)
             else:
-                pub_date = datetime.now(timezone.utc)
+                pub_date = datetime.now(UTC)
 
             # Make timezone-aware for comparison
             if pub_date.tzinfo is None:
-                pub_date = pub_date.replace(tzinfo=timezone.utc)
+                pub_date = pub_date.replace(tzinfo=UTC)
 
             # Filter by date
             if pub_date < since:
@@ -116,9 +112,9 @@ def _parse_rss_feed(
 
 
 def fetch_news_rss(
-    feeds: Optional[list[str]] = None,
+    feeds: list[str] | None = None,
     days_back: int = 7,
-    known_tickers: Optional[list[str]] = None,
+    known_tickers: list[str] | None = None,
 ) -> pl.DataFrame:
     """Fetch news from RSS feeds and extract ticker mentions.
 
@@ -143,7 +139,7 @@ def fetch_news_rss(
         known_tickers = ["AAPL", "MSFT", "GOOGL", "AMZN", "NVDA", "META", "TSLA", "JPM", "V", "SPY"]
 
     ticker_set = set(known_tickers)
-    since = datetime.now(timezone.utc) - timedelta(days=days_back)
+    since = datetime.now(UTC) - timedelta(days=days_back)
 
     session = requests.Session()
     all_articles: list[dict] = []

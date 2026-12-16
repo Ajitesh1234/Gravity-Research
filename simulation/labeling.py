@@ -1,6 +1,6 @@
 """Path-dependent Triple Barrier labeling, excess-return targets, and sample uniqueness.
 
-Based on López de Prado (2018), Ch. 3–4.
+Based on López de Prado (2018), Ch. 3-4.
 """
 
 from __future__ import annotations

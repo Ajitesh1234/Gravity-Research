@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import polars as pl
 
-from ._compat import min_kw
+from ._compat import r_max, r_mean, r_sum, r_var
 
 
 def compute_microstructure_features(
@@ -32,8 +32,7 @@ def compute_microstructure_features(
     # ── 1. Amihud Illiquidity ───────────────────────────────────────────────
     df = df.with_columns(
         (
-            (pl.col("log_return").abs() / (pl.col("volume") * pl.col("close")).clip(lower_bound=1e-10))
-            .rolling_mean(window_size=amihud_window, **min_kw(1))
+            r_mean(pl.col("log_return").abs() / (pl.col("volume") * pl.col("close")).clip(lower_bound=1e-10), amihud_window, 1)
             .over("ticker")
             * 1e6
         ).alias("ms_amihud_illiquidity")
@@ -45,10 +44,10 @@ def compute_microstructure_features(
     df = df.with_columns((pl.col("_delta_p") * pl.col("_delta_p_lag1")).alias("_dp_cross"))
     df = df.with_columns(
         (
-            pl.col("_dp_cross").rolling_mean(window_size=roll_window, **min_kw(2)).over("ticker")
+            r_mean(pl.col("_dp_cross"), roll_window, 2).over("ticker")
             - (
-                pl.col("_delta_p").rolling_mean(window_size=roll_window, **min_kw(2)).over("ticker")
-                * pl.col("_delta_p_lag1").rolling_mean(window_size=roll_window, **min_kw(2)).over("ticker")
+                r_mean(pl.col("_delta_p"), roll_window, 2).over("ticker")
+                * r_mean(pl.col("_delta_p_lag1"), roll_window, 2).over("ticker")
             )
         ).alias("_roll_cov")
     )
@@ -62,7 +61,7 @@ def compute_microstructure_features(
 
     # ── 3. Causal Rolling Volume Intensity Bucket (no future .max() leak) ───
     df = df.with_columns(
-        pl.col("volume").rolling_max(window_size=vol_window, **min_kw(1)).over("ticker").alias("_vol_rmax")
+        r_max(pl.col("volume"), vol_window, 1).over("ticker").alias("_vol_rmax")
     )
     df = df.with_columns(
         (
@@ -89,13 +88,13 @@ def compute_microstructure_features(
     df = df.with_columns((pl.col("_price_change") * pl.col("_signed_vol")).alias("_pv_cross"))
     df = df.with_columns(
         (
-            pl.col("_pv_cross").rolling_mean(window_size=kyle_window, **min_kw(2)).over("ticker")
+            r_mean(pl.col("_pv_cross"), kyle_window, 2).over("ticker")
             - (
-                pl.col("_price_change").rolling_mean(window_size=kyle_window, **min_kw(2)).over("ticker")
-                * pl.col("_signed_vol").rolling_mean(window_size=kyle_window, **min_kw(2)).over("ticker")
+                r_mean(pl.col("_price_change"), kyle_window, 2).over("ticker")
+                * r_mean(pl.col("_signed_vol"), kyle_window, 2).over("ticker")
             )
         ).alias("_cov_pv"),
-        pl.col("_signed_vol").rolling_var(window_size=kyle_window, **min_kw(2)).over("ticker").alias("_var_sv"),
+        r_var(pl.col("_signed_vol"), kyle_window, 2).over("ticker").alias("_var_sv"),
     )
     df = df.with_columns((pl.col("_cov_pv") / pl.col("_var_sv").clip(lower_bound=1e-10)).alias("ms_kyle_lambda"))
     df = df.drop(["_signed_vol", "_price_change", "_pv_cross", "_cov_pv", "_var_sv"])
@@ -111,8 +110,8 @@ def compute_microstructure_features(
         )
         df = df.with_columns(
             (
-                pl.col("_pv_inline").rolling_sum(window_size=20, **min_kw(1)).over("ticker")
-                / pl.col("volume").rolling_sum(window_size=20, **min_kw(1)).over("ticker").clip(lower_bound=1.0)
+                r_sum(pl.col("_pv_inline"), 20, 1).over("ticker")
+                / r_sum(pl.col("volume"), 20, 1).over("ticker").clip(lower_bound=1.0)
             ).alias("_vwap_inline")
         )
         df = df.with_columns(

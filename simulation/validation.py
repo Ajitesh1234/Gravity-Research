@@ -74,6 +74,7 @@ class CombinatorialPurgedKFold:
     ) -> Generator[tuple[np.ndarray, np.ndarray], None, None]:
         """Generate train/test indices with date-grouped purging and embargo."""
         n_samples = X.shape[0]
+        group_pos: np.ndarray
         if groups is None:
             group_pos = np.arange(n_samples, dtype=np.int64)
             n_units = n_samples
@@ -82,7 +83,7 @@ class CombinatorialPurgedKFold:
                 raise ValueError("groups length must match X.shape[0]")
             # Preserve chronological order of unique sorted dates/groups
             unique_groups = np.unique(groups)
-            group_pos = np.searchsorted(unique_groups, groups)
+            group_pos = np.asarray(np.searchsorted(unique_groups, groups), dtype=np.int64)
             n_units = len(unique_groups)
 
         if n_units < self.n_splits:
