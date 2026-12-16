@@ -109,15 +109,48 @@ def test_finbert_lexicon_fallback_and_alt_features() -> None:
 
 
 def test_audit_live_signals() -> None:
-    prices = _make_universe_ohlcv(20, tickers=("AAA", "BBB", "CCC", "DDD", "EEE"))
-    sigs = prices.filter(pl.col("date") == date(2024, 1, 2)).select(["date", "ticker"]).with_columns(
-        pl.Series("probability", [0.3, 0.4, 0.5, 0.6, 0.7]),
-        pl.Series("signal", [-1, -1, 0, 1, 1]),
+    prices = _make_universe_ohlcv(25, tickers=("AAA", "BBB", "CCC", "DDD", "EEE"))
+    eval_dates = [date(2024, 1, 2), date(2024, 1, 3), date(2024, 1, 4)]
+    sigs = (
+        prices.filter(pl.col("date").is_in(eval_dates))
+        .select(["date", "ticker"])
+        .sort(["date", "ticker"])
+        .with_columns(
+            pl.Series("probability", [0.3, 0.4, 0.5, 0.6, 0.7] * 3),
+            pl.Series("signal", [-1, -1, 0, 1, 1] * 3),
+        )
     )
     res = audit_live_signals(sigs, prices, horizon_days=5)
-    assert res["n_scored"] == 5
+    assert res["n_scored"] == 15
     assert res["mean_rank_ic"] is not None
     assert res["status"] in ("OK", "RETRAIN_RECOMMENDED")
+
+
+def test_pbo_spa_and_reality_check() -> None:
+    import yaml
+
+    from simulation.metrics import (
+        hansens_spa_test,
+        probability_of_backtest_overfitting,
+        whites_reality_check,
+    )
+    from simulation.validation import CombinatorialPurgedKFold
+
+    rng = np.random.default_rng(7)
+    trial_rets = rng.normal(0.0, 0.01, size=(120, 6))
+    pbo_res = probability_of_backtest_overfitting(trial_rets, n_splits=6)
+    assert 0.0 <= pbo_res["pbo"] <= 1.0
+    assert pbo_res["n_combinations"] == 20
+
+    rc = whites_reality_check(trial_rets, n_bootstrap=100)
+    spa = hansens_spa_test(trial_rets, n_bootstrap=100)
+    assert 0.0 <= rc["p_value"] <= 1.0
+    assert 0.0 <= spa["p_value"] <= 1.0
+
+    with open("configs/training.yaml", encoding="utf-8") as f:
+        cfg = yaml.safe_load(f)
+    cpcv = CombinatorialPurgedKFold.from_training_config(cfg)
+    assert cpcv.purge_gap >= cfg["labels"]["triple_barrier"]["max_holding_days"]
 
 
 @patch("data.providers.edgar_provider.requests.Session")

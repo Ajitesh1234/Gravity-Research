@@ -25,7 +25,7 @@ def _load_static_universe(key: str, config_path: str | Path = "configs/universe.
     path = Path(config_path)
     if not path.exists():
         return []
-    with open(path, "r", encoding="utf-8") as f:
+    with open(path, encoding="utf-8") as f:
         data = yaml.safe_load(f) or {}
     return list(data.get(key, []))
 

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import logging
 import time
-from typing import Any, Optional
+from typing import Any
 
 import polars as pl
 import requests
@@ -62,7 +62,7 @@ EDGAR_SCHEMA = {
 
 def fetch_cik_mapping(
     user_agent: str = _DEFAULT_USER_AGENT,
-    session: Optional[requests.Session] = None,
+    session: requests.Session | None = None,
 ) -> dict[str, str]:
     """Fetch official SEC ticker -> 10-digit zero-padded CIK mapping."""
     own_session = session is None
@@ -147,7 +147,7 @@ def fetch_sec_edgar_fundamentals(
 
                 all_dates = sorted({d for series in extracted.values() for d in series})
                 # Forward-fill across filing dates per ticker for missing line items in a given 10-Q/10-K
-                last_vals: dict[str, Optional[float]] = {k: None for k in _TAG_MAP}
+                last_vals: dict[str, float | None] = {k: None for k in _TAG_MAP}
                 for filed_date in all_dates:
                     for field in _TAG_MAP:
                         if filed_date in extracted[field]:

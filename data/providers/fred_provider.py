@@ -9,7 +9,6 @@ from __future__ import annotations
 import logging
 import os
 from datetime import date
-from typing import Optional
 
 import polars as pl
 
@@ -29,8 +28,8 @@ def _empty_frame() -> pl.DataFrame:
 def fetch_fred_series(
     series_ids: list[str],
     start: str = "2010-01-01",
-    end: Optional[str] = None,
-    api_key: Optional[str] = None,
+    end: str | None = None,
+    api_key: str | None = None,
 ) -> pl.DataFrame:
     """Fetch FRED time series and return a long-format Polars DataFrame.
 

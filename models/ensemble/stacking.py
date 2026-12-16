@@ -38,7 +38,7 @@ class StackingEnsemble:
         oof_predictions: np.ndarray,
         y: np.ndarray,
         sample_weight: np.ndarray | None = None,
-    ) -> "StackingEnsemble":
+    ) -> StackingEnsemble:
         """Train the meta-learner and optional Platt calibrator on OOF predictions."""
         mask = ~np.isnan(oof_predictions).any(axis=1)
         X_clean = oof_predictions[mask]

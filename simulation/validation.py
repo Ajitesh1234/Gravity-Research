@@ -1,17 +1,17 @@
 """Combinatorial Purged K-Fold Cross-Validation (CPCV).
 
 Implementation based on de Prado, "Advances in Financial Machine Learning" (2018).
-Prevents information leakage in time-series financial data by:
-1. Purging: Removing training observations near the test set boundary
-2. Embargo: Adding a buffer after the test set before training resumes
-3. Combinatorial: Testing all possible combinations of test groups
+Supports date-grouped panel data so no single trading date is split across
+train and test, and purging/embargo operate in trading-date units >= label horizon.
 """
 
 from __future__ import annotations
 
 import logging
+from collections.abc import Generator
 from itertools import combinations
-from typing import Generator
+from math import comb
+from typing import Any
 
 import numpy as np
 
@@ -24,27 +24,47 @@ class CombinatorialPurgedKFold:
     Parameters
     ----------
     n_splits : int
-        Number of folds (groups) to split data into.
+        Number of contiguous date groups to split data into.
     n_test_groups : int
-        Number of groups to combine for each test set.
+        Number of groups combined for each test fold.
     purge_gap : int
-        Number of observations to purge from training around test boundaries.
+        Minimum number of unique dates (or rows when ungrouped) to purge before test boundaries.
     embargo_pct : float
-        Fraction of total observations to embargo after test set.
+        Fraction of unique dates (or rows) to embargo immediately after test boundaries.
     """
 
     def __init__(
         self,
         n_splits: int = 5,
         n_test_groups: int = 2,
-        purge_gap: int = 10,
-        embargo_pct: float = 0.01,
+        purge_gap: int = 20,
+        embargo_pct: float = 0.02,
     ) -> None:
-        assert n_test_groups < n_splits, "n_test_groups must be < n_splits"
+        if n_test_groups >= n_splits:
+            raise ValueError("n_test_groups must be < n_splits")
+        if purge_gap < 0:
+            raise ValueError("purge_gap must be >= 0")
         self.n_splits = n_splits
         self.n_test_groups = n_test_groups
         self.purge_gap = purge_gap
         self.embargo_pct = embargo_pct
+
+    @classmethod
+    def from_training_config(cls, train_cfg: dict[str, Any]) -> CombinatorialPurgedKFold:
+        """Instantiate CPCV from training.yaml while enforcing purge_gap >= max_holding_days."""
+        cpcv_cfg = train_cfg.get("cpcv", {})
+        horizon = int(train_cfg.get("labels", {}).get("triple_barrier", {}).get("max_holding_days", 20))
+        purge_gap = int(cpcv_cfg.get("purge_gap", horizon))
+        if purge_gap < horizon:
+            raise ValueError(
+                f"cpcv.purge_gap ({purge_gap}) must be >= labels.triple_barrier.max_holding_days ({horizon})"
+            )
+        return cls(
+            n_splits=int(cpcv_cfg.get("n_splits", 5)),
+            n_test_groups=int(cpcv_cfg.get("n_test_groups", 2)),
+            purge_gap=purge_gap,
+            embargo_pct=float(cpcv_cfg.get("embargo_pct", 0.02)),
+        )
 
     def split(
         self,
@@ -52,70 +72,58 @@ class CombinatorialPurgedKFold:
         y: np.ndarray | None = None,
         groups: np.ndarray | None = None,
     ) -> Generator[tuple[np.ndarray, np.ndarray], None, None]:
-        """Generate train/test indices with purging and embargo.
-
-        Parameters
-        ----------
-        X : np.ndarray
-            Feature matrix, shape (n_samples, n_features).
-        y : np.ndarray | None
-            Labels (unused, for sklearn compatibility).
-        groups : np.ndarray | None
-            Group labels (unused, for sklearn compatibility).
-
-        Yields
-        ------
-        tuple[np.ndarray, np.ndarray]
-            Train indices and test indices.
-        """
+        """Generate train/test indices with date-grouped purging and embargo."""
         n_samples = X.shape[0]
-        indices = np.arange(n_samples)
+        group_pos: np.ndarray
+        if groups is None:
+            group_pos = np.arange(n_samples, dtype=np.int64)
+            n_units = n_samples
+        else:
+            if len(groups) != n_samples:
+                raise ValueError("groups length must match X.shape[0]")
+            # Preserve chronological order of unique sorted dates/groups
+            unique_groups = np.unique(groups)
+            group_pos = np.asarray(np.searchsorted(unique_groups, groups), dtype=np.int64)
+            n_units = len(unique_groups)
 
-        # Split into n_splits equal groups
-        group_size = n_samples // self.n_splits
-        group_boundaries = []
+        if n_units < self.n_splits:
+            raise ValueError(f"Number of unique groups ({n_units}) must be >= n_splits ({self.n_splits})")
+
+        group_size = n_units // self.n_splits
+        unit_boundaries: list[tuple[int, int]] = []
         for i in range(self.n_splits):
             start = i * group_size
-            end = (i + 1) * group_size if i < self.n_splits - 1 else n_samples
-            group_boundaries.append((start, end))
+            end = (i + 1) * group_size if i < self.n_splits - 1 else n_units
+            unit_boundaries.append((start, end))
 
-        embargo_size = int(n_samples * self.embargo_pct)
+        embargo_size = max(int(n_units * self.embargo_pct), self.purge_gap)
 
-        # Generate all combinations of test groups
         for test_group_indices in combinations(range(self.n_splits), self.n_test_groups):
-            test_indices = []
-            test_ranges = []
+            # Merge adjacent test groups into contiguous unit intervals [t_start, t_end)
+            raw_ranges = [unit_boundaries[gi] for gi in test_group_indices]
+            merged_ranges: list[tuple[int, int]] = []
+            for s, e in sorted(raw_ranges):
+                if merged_ranges and s <= merged_ranges[-1][1]:
+                    merged_ranges[-1] = (merged_ranges[-1][0], max(merged_ranges[-1][1], e))
+                else:
+                    merged_ranges.append((s, e))
 
-            # Collect test indices
-            for gi in test_group_indices:
-                start, end = group_boundaries[gi]
-                test_indices.extend(range(start, end))
-                test_ranges.append((start, end))
+            test_mask = np.zeros(n_units, dtype=bool)
+            purge_or_embargo_mask = np.zeros(n_units, dtype=bool)
 
-            test_set = set(test_indices)
+            for t_start, t_end in merged_ranges:
+                test_mask[t_start:t_end] = True
+                # Purge strictly `purge_gap` units before t_start (so t_start - pos > purge_gap)
+                p_lo = max(0, t_start - self.purge_gap)
+                purge_or_embargo_mask[p_lo:t_start] = True
+                # Embargo strictly `embargo_size` units after t_end - 1 (last test unit)
+                e_hi = min(n_units, t_end + embargo_size)
+                purge_or_embargo_mask[t_end:e_hi] = True
 
-            # Build training set with purging and embargo
-            train_indices = []
-            for idx in indices:
-                if idx in test_set:
-                    continue
+            sample_is_test = test_mask[group_pos]
+            sample_is_train = (~test_mask[group_pos]) & (~purge_or_embargo_mask[group_pos])
 
-                # Check purge: skip if too close to any test boundary
-                skip = False
-                for t_start, t_end in test_ranges:
-                    # Purge before test set
-                    if t_start - self.purge_gap <= idx < t_start:
-                        skip = True
-                        break
-                    # Embargo after test set
-                    if t_end <= idx < t_end + embargo_size:
-                        skip = True
-                        break
-
-                if not skip:
-                    train_indices.append(idx)
-
-            yield np.array(train_indices), np.array(test_indices)
+            yield np.flatnonzero(sample_is_train), np.flatnonzero(sample_is_test)
 
     def get_n_splits(
         self,
@@ -124,8 +132,6 @@ class CombinatorialPurgedKFold:
         groups: np.ndarray | None = None,
     ) -> int:
         """Return the number of train/test splits."""
-        from math import comb
-
         return comb(self.n_splits, self.n_test_groups)
 
     def __repr__(self) -> str:

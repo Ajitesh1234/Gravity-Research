@@ -6,7 +6,7 @@ from pathlib import Path
 
 import polars as pl
 
-from ._compat import min_kw
+from ._compat import r_mean, r_sum
 from .sentiment_onnx import FinBERTOnnxScorer
 
 
@@ -49,12 +49,10 @@ def compute_alternative_features(
             prices = prices.with_columns(pl.col("date").cast(pl.Date)).sort(["ticker", "date"])
             prices = prices.join(daily_sentiment, on=["date", "ticker"], how="left")
             prices = prices.with_columns(
-                pl.col("_daily_sentiment")
-                .rolling_mean(window_size=lookback, **min_kw(1))
+                r_mean(pl.col("_daily_sentiment"), lookback, 1)
                 .over("ticker")
                 .alias("alt_sentiment_ma"),
-                pl.col("_news_count")
-                .rolling_sum(window_size=lookback, **min_kw(1))
+                r_sum(pl.col("_news_count"), lookback, 1)
                 .over("ticker")
                 .alias("alt_news_volume"),
             ).drop(["_daily_sentiment", "_news_count"])

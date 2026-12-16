@@ -9,9 +9,9 @@ from .xgboost_model import XGBoostModel
 
 __all__ = [
     "BaseModel",
-    "LGBMModel",
     "CatBoostModel",
-    "XGBoostModel",
+    "LGBMModel",
     "TabNetModel",
     "TorchMLPModel",
+    "XGBoostModel",
 ]

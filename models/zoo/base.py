@@ -22,7 +22,7 @@ class BaseModel(ABC):
         X: np.ndarray,
         y: np.ndarray,
         eval_set: list[tuple[np.ndarray, np.ndarray]] | None = None,
-    ) -> "BaseModel":
+    ) -> BaseModel:
         """Train the model."""
         ...
 

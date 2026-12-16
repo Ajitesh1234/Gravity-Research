@@ -21,7 +21,7 @@ class CatBoostModel(BaseModel):
         X: np.ndarray,
         y: np.ndarray,
         eval_set: list[tuple[np.ndarray, np.ndarray]] | None = None,
-    ) -> "CatBoostModel":
+    ) -> CatBoostModel:
         from catboost import CatBoostClassifier, CatBoostRegressor, Pool
 
         eval_metric = self.params.get("eval_metric", "AUC")

@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import polars as pl
 
-from ._compat import min_kw
+from ._compat import r_mean, r_std
 
 
 def compute_macro_features(
@@ -69,10 +69,9 @@ def compute_macro_features(
             (
                 (
                     pl.col("VIXCLS")
-                    - pl.col("VIXCLS").rolling_mean(window_size=vix_sma_window, **min_kw(1))
+                    - r_mean(pl.col("VIXCLS"), vix_sma_window, 1)
                 )
-                / pl.col("VIXCLS")
-                .rolling_std(window_size=vix_sma_window, **min_kw(2))
+                / r_std(pl.col("VIXCLS"), vix_sma_window, 2)
                 .clip(lower_bound=1e-10)
             ).alias("m_vix_zscore")
         )
@@ -101,7 +100,7 @@ def compute_macro_features(
 
     # Select only feature columns + date
     macro_feature_cols = [c for c in macro_wide.columns if c.startswith("m_")]
-    macro_subset = macro_wide.select(["date"] + macro_feature_cols)
+    macro_subset = macro_wide.select(["date", *macro_feature_cols])
     macro_subset = macro_subset.with_columns(pl.col("date").cast(pl.Date))
 
     # Asof join to price dates (each price date gets the latest macro data)
