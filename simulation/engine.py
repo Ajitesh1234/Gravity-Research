@@ -154,8 +154,12 @@ def run_backtest(
     if "volume" in prices.columns:
         vol_np = _pivot_aligned(prices, "volume", dates, tickers, fill=0.0)
         dollar_vol = np.maximum(vol_np * close_np, 1.0)
-        med_dv = np.nanmedian(dollar_vol[dollar_vol > 1.0]) if np.any(dollar_vol > 1.0) else 1e7
-        liq_mult = np.clip(med_dv / dollar_vol, 0.5, 5.0)
+        # Past-20-day average dollar volume (shifted 1 day: no same-day volume, no full-sample median)
+        dv_df = pd.DataFrame(dollar_vol, index=dates, columns=tickers)
+        adv = dv_df.shift(1).rolling(20, min_periods=5).mean()
+        liq_mult = np.clip(
+            adv.rdiv(adv.median(axis=1), axis=0).fillna(1.0).to_numpy(dtype=np.float64), 0.5, 5.0
+        )
     else:
         liq_mult = np.ones_like(close_np)
 
@@ -197,6 +201,10 @@ def run_backtest(
         size_np = np.full_like(close_np, max_position_pct)
 
     target_weights = target_pos * size_np
+    # Gross exposure cap (default 100% of capital)
+    gross = np.abs(target_weights).sum(axis=1, keepdims=True)
+    max_gross = float(risk_config.get("max_gross_exposure", 1.0))
+    target_weights = target_weights * np.minimum(1.0, max_gross / np.maximum(gross, 1e-12))
     n_dates, n_assets = close_np.shape
 
     # Signal decided at close[t-1] executes at open[t] -> strict 1-bar shift
@@ -243,6 +251,7 @@ def run_backtest(
     )
 
     mean_ret = float(np.nanmean(port.total_return()))
-    mean_sharpe = float(np.nanmean(port.sharpe_ratio()))
+    sr = port.sharpe_ratio().to_numpy(dtype=float)
+    mean_sharpe = float(np.nanmean(sr)) if np.isfinite(sr).any() else float("nan")
     logger.info("Next-open backtest (%s): mean asset return=%.2f%%, mean Sharpe=%.3f", asset_class, mean_ret * 100, mean_sharpe)
     return port

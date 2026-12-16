@@ -172,19 +172,23 @@ def test_shuffled_labels_yield_random_score() -> None:
     assert 0.40 <= mean_auc <= 0.60, f"Suspiciously non-random AUC on shuffled labels: {mean_auc:.4f}"
 
 
-def test_forward_shifted_features_do_not_improve_on_random_walk() -> None:
-    """Lagging causal features on an i.i.d. random walk must not create spurious alpha."""
-    df = _make_panel(n_days=120, tickers=("AAA", "BBB"))
-    feat = compute_technical_features(df, {"windows": [5, 20]}).with_columns(
-        (pl.col("close").shift(-1).over("ticker") / pl.col("close") - 1.0).alias("fwd_1d")
-    ).drop_nulls(subset=["fwd_1d", "momentum_5", "rsi_14"])
-
-    # Causal lag (+1 shifts past values forward safely) vs unshifted
-    lagged = feat.with_columns(pl.col("momentum_5").shift(1).over("ticker").alias("lag_mom5")).drop_nulls(
-        subset=["lag_mom5"]
+def test_positive_control_detects_leak() -> None:
+    """A feature that contains the future must be flagged (AUC ~ 1): proves the suite can see leaks."""
+    df = _make_panel(n_days=100, tickers=("AAA", "BBB", "CCC"))
+    feat = (
+        compute_technical_features(df, {"windows": [5, 20]})
+        .with_columns((pl.col("close").shift(-5).over("ticker") / pl.col("close")).alias("fwd5"))
+        .drop_nulls(subset=["fwd5"])
     )
-    corr = float(np.corrcoef(lagged["lag_mom5"].to_numpy(), lagged["fwd_1d"].to_numpy())[0, 1])
-    assert abs(corr) < 0.25, f"Unexpected correlation on random walk: {corr}"
+    y = (feat["fwd5"].to_numpy() > 1.0).astype(int)
+    X = feat["fwd5"].to_numpy().reshape(-1, 1)
+    cpcv = CombinatorialPurgedKFold(n_splits=4, n_test_groups=1, purge_gap=5, embargo_pct=0.02)
+    aucs = []
+    for tr, te in cpcv.split(X, y, groups=feat["date"].to_numpy()):
+        clf = LogisticRegression(max_iter=200).fit(X[tr], y[tr])
+        aucs.append(roc_auc_score(y[te], clf.predict_proba(X[te])[:, 1]))
+    assert float(np.mean(aucs)) > 0.95
+
 
 
 def test_hmm_filtered_probabilities_ignore_future_poisoning() -> None:
