@@ -60,16 +60,18 @@ class TabNetModel(BaseModel):
     def to_onnx(self, path: str, input_dim: int) -> None:
         """Export TabNet to ONNX via torch.onnx."""
         assert self.fitted, "Model must be fitted first"
+        import inspect
         import torch
 
         self.model.network.eval()
         dummy_input = torch.zeros(1, input_dim, dtype=torch.float32)
-        torch.onnx.export(
-            self.model.network,
-            dummy_input,
-            path,
-            input_names=["input"],
-            output_names=["output"],
-            dynamic_axes={"input": {0: "batch_size"}, "output": {0: "batch_size"}},
-            opset_version=13,
-        )
+        export_kwargs: dict[str, Any] = {
+            "input_names": ["input"],
+            "output_names": ["output"],
+            "dynamic_axes": {"input": {0: "batch_size"}, "output": {0: "batch_size"}},
+            "opset_version": 13,
+        }
+        if "dynamo" in inspect.signature(torch.onnx.export).parameters:
+            export_kwargs["dynamo"] = False
+
+        torch.onnx.export(self.model.network, dummy_input, path, **export_kwargs)
