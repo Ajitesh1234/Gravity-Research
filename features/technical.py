@@ -1,6 +1,7 @@
 """Technical features — pure Polars expressions + Fixed-Width Fractional Differentiation.
 
-No pandas, no TA-Lib. All rolling/ewm computations via pl.Expr within .over("ticker").
+All rolling/EWM features use bounded trailing windows so values at date T are
+strictly start-date invariant after warmup (no unbounded cumulative sums).
 """
 
 from __future__ import annotations
@@ -12,11 +13,7 @@ from ._compat import min_kw
 
 
 def fracdiff_weights(d: float = 0.4, thres: float = 1e-4, max_width: int = 100) -> np.ndarray:
-    """Compute Fixed-Width Window Fractional Differentiation (FFD) weights.
-
-    Based on López de Prado (2018), Ch. 5: preserves long-term memory while
-    achieving stationarity without requiring an external ``fracdiff`` package.
-    """
+    """Compute Fixed-Width Window Fractional Differentiation (FFD) weights."""
     weights: list[float] = [1.0]
     k = 1
     while k < max_width:
@@ -36,10 +33,8 @@ def _fracdiff_log_series(values: np.ndarray, weights: np.ndarray) -> np.ndarray:
     if n < width:
         return out
     safe_vals = np.where(values > 0, np.log(values), np.nan)
-    # Vectorized sliding dot product where window has no NaNs
     windows = np.lib.stride_tricks.sliding_window_view(safe_vals, window_shape=width)
-    dots = windows @ weights
-    out[width - 1 :] = dots
+    out[width - 1 :] = windows @ weights
     return out
 
 
@@ -47,20 +42,7 @@ def compute_technical_features(
     df: pl.DataFrame,
     config: dict,
 ) -> pl.DataFrame:
-    """Compute stationary technical features for OHLCV data.
-
-    Parameters
-    ----------
-    df : pl.DataFrame
-        Must have columns: date, ticker, open, high, low, close, volume.
-    config : dict
-        Feature config (from features.yaml ``technical`` section).
-
-    Returns
-    -------
-    pl.DataFrame
-        Original data with stationary technical feature columns appended.
-    """
+    """Compute causal, start-date-invariant technical features for OHLCV data."""
     windows: list[int] = config.get("windows", [5, 10, 20, 60, 120, 252])
     rsi_period: int = config.get("rsi_period", 14)
     macd_cfg = config.get("macd", {"fast": 12, "slow": 26, "signal": 9})
@@ -75,22 +57,18 @@ def compute_technical_features(
     atr_period: int = config.get("atr_period", 14)
     zscore_window: int = config.get("zscore_window", 20)
     vol_sma_window: int = config.get("volume_sma_window", 20)
+    vwap_window: int = int(config.get("vwap_window", 20))
+    obv_window: int = int(config.get("obv_window", 20))
     fracdiff_d: float = float(config.get("fracdiff_d", 0.4))
     fracdiff_thres: float = float(config.get("fracdiff_thres", 1e-3))
 
     df = df.sort(["ticker", "date"])
-
-    # Precompute previous close once to avoid nested .over("ticker") expressions
-    df = df.with_columns(
-        pl.col("close").shift(1).over("ticker").alias("_prev_close")
-    )
+    df = df.with_columns(pl.col("close").shift(1).over("ticker").alias("_prev_close"))
 
     # ── 1. Log Returns ──────────────────────────────────────────────────────
-    df = df.with_columns(
-        (pl.col("close") / pl.col("_prev_close")).log().alias("log_return")
-    )
+    df = df.with_columns((pl.col("close") / pl.col("_prev_close")).log().alias("log_return"))
 
-    # ── 2. Realized Volatility (annualized) for each window ─────────────────
+    # ── 2. Realized Volatility (annualized) ─────────────────────────────────
     for w in windows:
         df = df.with_columns(
             (
@@ -101,7 +79,7 @@ def compute_technical_features(
             ).alias(f"realized_vol_{w}")
         )
 
-    # ── 3. RSI (Wilder's) ──────────────────────────────────────────────────
+    # ── 3. RSI (Wilder's EWM) ───────────────────────────────────────────────
     df = df.with_columns(
         pl.col("log_return").clip(lower_bound=0.0).alias("_gain"),
         (-pl.col("log_return").clip(upper_bound=0.0)).alias("_loss"),
@@ -117,7 +95,7 @@ def compute_technical_features(
     )
     df = df.drop(["_gain", "_loss", "_avg_gain", "_avg_loss"])
 
-    # ── 4. MACD (normalized by close for cross-asset stationarity) ─────────
+    # ── 4. MACD (normalized by close) ───────────────────────────────────────
     df = df.with_columns(
         pl.col("close").ewm_mean(span=macd_fast, ignore_nulls=True).over("ticker").alias("_ema_fast"),
         pl.col("close").ewm_mean(span=macd_slow, ignore_nulls=True).over("ticker").alias("_ema_slow"),
@@ -131,7 +109,7 @@ def compute_technical_features(
     df = df.with_columns((pl.col("macd_line") - pl.col("macd_signal")).alias("macd_histogram"))
     df = df.drop(["_ema_fast", "_ema_slow"])
 
-    # ── 5. Bollinger Bands ─────────────────────────────────────────────────
+    # ── 5. Bollinger Bands ──────────────────────────────────────────────────
     df = df.with_columns(
         pl.col("close").rolling_mean(window_size=bb_period, **min_kw(1)).over("ticker").alias("bb_middle"),
         pl.col("close").rolling_std(window_size=bb_period, **min_kw(2)).over("ticker").alias("_bb_std"),
@@ -148,7 +126,7 @@ def compute_technical_features(
     )
     df = df.drop(["_bb_std"])
 
-    # ── 6. ATR (normalized by close) ───────────────────────────────────────
+    # ── 6. ATR (normalized by close) ────────────────────────────────────────
     df = df.with_columns(
         pl.max_horizontal(
             pl.col("high") - pl.col("low"),
@@ -164,7 +142,7 @@ def compute_technical_features(
     )
     df = df.drop(["_true_range"])
 
-    # ── 7. OBV & Stationary OBV Z-Score ────────────────────────────────────
+    # ── 7. Bounded Rolling OBV & Stationary OBV Z-Score (start-date invariant)
     df = df.with_columns(
         pl.when(pl.col("close") > pl.col("_prev_close"))
         .then(pl.col("volume"))
@@ -174,34 +152,35 @@ def compute_technical_features(
         .alias("_obv_delta")
     )
     df = df.with_columns(
-        pl.col("_obv_delta").cum_sum().over("ticker").alias("obv")
+        pl.col("_obv_delta").rolling_sum(window_size=obv_window, **min_kw(1)).over("ticker").alias("obv")
     )
     df = df.with_columns(
         (
-            (pl.col("obv") - pl.col("obv").rolling_mean(window_size=20, **min_kw(1)).over("ticker"))
-            / pl.col("obv").rolling_std(window_size=20, **min_kw(2)).over("ticker").clip(lower_bound=1.0)
+            (pl.col("obv") - pl.col("obv").rolling_mean(window_size=obv_window, **min_kw(1)).over("ticker"))
+            / pl.col("obv").rolling_std(window_size=obv_window, **min_kw(2)).over("ticker").clip(lower_bound=1.0)
         ).alias("obv_zscore_20")
     )
     df = df.drop(["_obv_delta"])
 
-    # ── 8. VWAP & Stationary Close-to-VWAP ─────────────────────────────────
+    # ── 8. Bounded Rolling VWAP & Close-to-VWAP (start-date invariant) ──────
+    df = df.with_columns(
+        (((pl.col("high") + pl.col("low") + pl.col("close")) / 3.0) * pl.col("volume")).alias("_pv")
+    )
     df = df.with_columns(
         (
-            ((pl.col("high") + pl.col("low") + pl.col("close")) / 3.0 * pl.col("volume")).cum_sum().over("ticker")
-            / pl.col("volume").cum_sum().over("ticker").clip(lower_bound=1.0)
+            pl.col("_pv").rolling_sum(window_size=vwap_window, **min_kw(1)).over("ticker")
+            / pl.col("volume").rolling_sum(window_size=vwap_window, **min_kw(1)).over("ticker").clip(lower_bound=1.0)
         ).alias("vwap")
     )
     df = df.with_columns(
         ((pl.col("close") - pl.col("vwap")) / pl.col("close").clip(lower_bound=1e-10)).alias("close_to_vwap")
     )
+    df = df.drop(["_pv"])
 
-    # ── 9. Z-Score ─────────────────────────────────────────────────────────
+    # ── 9. Z-Score ──────────────────────────────────────────────────────────
     df = df.with_columns(
         (
-            (
-                pl.col("close")
-                - pl.col("close").rolling_mean(window_size=zscore_window, **min_kw(1)).over("ticker")
-            )
+            (pl.col("close") - pl.col("close").rolling_mean(window_size=zscore_window, **min_kw(1)).over("ticker"))
             / pl.col("close")
             .rolling_std(window_size=zscore_window, **min_kw(2))
             .over("ticker")
@@ -209,13 +188,13 @@ def compute_technical_features(
         ).alias(f"zscore_{zscore_window}")
     )
 
-    # ── 10. Price Momentum ─────────────────────────────────────────────────
+    # ── 10. Price Momentum ──────────────────────────────────────────────────
     for w in windows:
         df = df.with_columns(
             (pl.col("close") / pl.col("close").shift(w).over("ticker") - 1.0).alias(f"momentum_{w}")
         )
 
-    # ── 11. Volume SMA Ratio ───────────────────────────────────────────────
+    # ── 11. Volume SMA Ratio ────────────────────────────────────────────────
     df = df.with_columns(
         (
             pl.col("volume")
@@ -226,19 +205,17 @@ def compute_technical_features(
         ).alias("volume_sma_ratio")
     )
 
-    # ── 12. Range & Position Features ──────────────────────────────────────
+    # ── 12. Range & Position Features ───────────────────────────────────────
     df = df.with_columns(
         ((pl.col("high") - pl.col("low")) / pl.col("close").clip(lower_bound=1e-10)).alias("high_low_range"),
         ((pl.col("close") - pl.col("high")) / pl.col("high").clip(lower_bound=1e-10)).alias("close_to_high"),
         ((pl.col("close") - pl.col("low")) / pl.col("low").clip(lower_bound=1e-10)).alias("close_to_low"),
     )
 
-    # ── 13. Gap ────────────────────────────────────────────────────────────
-    df = df.with_columns(
-        (pl.col("open") / pl.col("_prev_close") - 1.0).alias("gap")
-    )
+    # ── 13. Gap ─────────────────────────────────────────────────────────────
+    df = df.with_columns((pl.col("open") / pl.col("_prev_close") - 1.0).alias("gap"))
 
-    # ── 14. True Fixed-Width Fractional Differentiation on log(close) ──────
+    # ── 14. True Fixed-Width Fractional Differentiation on log(close) ───────
     weights = fracdiff_weights(d=fracdiff_d, thres=fracdiff_thres)
     df = df.with_columns(
         pl.col("close")
