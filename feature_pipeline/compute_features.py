@@ -149,6 +149,13 @@ def generate_universe_inference_features(
     cfg = config or DEFAULT_TECHNICAL_CONFIG
     df = _coerce_raw_data("UNKNOWN", ohlcv_df)
 
+    # Yahoo leaves empty (all-null) rows for days with no data yet and for pre-listing days.
+    # Use only real bars; tickers with no usable prices at all are skipped with a warning.
+    all_tickers = set(df["ticker"].unique().to_list())
+    df = df.filter(pl.col("close").is_not_null() & pl.col("close").is_finite() & (pl.col("close") > 0))
+    for tkr in sorted(all_tickers - set(df["ticker"].unique().to_list())):
+        logger.warning("Skipping %s: no usable price data", tkr)
+
     counts = df.group_by("ticker").len().filter(pl.col("len") >= min_history)
     df = df.join(counts.select("ticker"), on="ticker", how="inner")
     if df.height == 0:
