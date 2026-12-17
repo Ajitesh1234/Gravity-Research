@@ -1,0 +1,38 @@
+[
+  {
+    "id": "lgbm",
+    "name": "LightGBM",
+    "family": "tree",
+    "is_benchmark": false
+  },
+  {
+    "id": "catboost",
+    "name": "CatBoost",
+    "family": "tree",
+    "is_benchmark": false
+  },
+  {
+    "id": "xgboost",
+    "name": "XGBoost",
+    "family": "tree",
+    "is_benchmark": false
+  },
+  {
+    "id": "ensemble",
+    "name": "Ensemble (average of 3)",
+    "family": "ensemble",
+    "is_benchmark": false
+  },
+  {
+    "id": "buy_hold",
+    "name": "Buy & hold (equal weight)",
+    "family": "benchmark",
+    "is_benchmark": true
+  },
+  {
+    "id": "random_top_k",
+    "name": "Random picks (luck control)",
+    "family": "benchmark",
+    "is_benchmark": true
+  }
+]

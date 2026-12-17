@@ -8,8 +8,25 @@ so it is fast and free to host. It never trains or trades.
 pip install -r requirements-app.txt
 streamlit run arena/app.py
 ```
-With no results folder it shows clearly-labelled SAMPLE data (synthetic, not real).
-To use real results: `ARENA_RESULTS_DIR=path\to\results streamlit run arena/app.py`
+It reads `results/` (committed in this repo). With no results folder it shows clearly-labelled SAMPLE data.
+To use another folder: `set ARENA_RESULTS_DIR=path\to\results` (Windows) and run the same command.
+
+## What the real results are
+- **Universe:** the 50 US large caps in `configs/universe.yaml` (today's constituents, so survivorship bias is reduced, not removed).
+- **Models:** LightGBM, CatBoost, XGBoost, and an Ensemble (simple average of the three probabilities).
+- **Strategy (same for every model):** every 5 trading days hold the 10 stocks with the highest predicted probability,
+  equal weight, long only, 100% invested, traded at the NEXT open with spread, commission and slippage costs.
+- **Benchmarks:** equal-weight buy & hold, and a RANDOM top-10 picker (a luck control: a model that cannot beat it has no skill).
+- **Point-in-time training:** for each scenario the models are retrained using only data that ended at least 30 days
+  before the scenario started, minus the 20-day label horizon. `runs.json` records the exact `train_end`.
+- **Scenarios:** 2015-16 selloff, Feb 2018 vol spike, Q4 2018, COVID 2020, 2022 bear, Mar 2023 banks, Aug 2024 yen carry,
+  2025 tariff shock, plus calm/bull controls (2017, 2021, AI rally). 2011-2013 events are left out on purpose:
+  US data starts in 2010, so there is not enough earlier history to train honestly.
+
+## Rebuild the results
+Colab (recommended): open `research/colab_driver/arena_precompute.ipynb`, run all cells, unzip `results.zip` into the repo root.
+Local: `pip install -r requirements-arena-build.txt` then `python -m arena.build_results --out results`
+(resumable; `--only covid_2020` for one scenario; `--redo` to rebuild; `--fast` for a quick smoke test).
 
 ## Results folder format
 | File | Content |
@@ -22,10 +39,16 @@ To use real results: `ARENA_RESULTS_DIR=path\to\results streamlit run arena/app.
 ## The honesty rule
 A model is shown as **Out-of-sample** only if its `train_end` is at least `embargo` days (default 30) before the
 scenario start. Otherwise it is flagged **In-sample (inflated)**. A missing `train_end` is never trusted.
-The precompute step (Colab) must therefore retrain a separate model for each scenario, using only data before it.
+`tests/unit/test_arena_results.py` fails if any committed result is not out-of-sample.
+
+## Limitations (read before quoting any number)
+- 11 scenarios that overlap in time are NOT 11 independent experiments. Wins and losses here are anecdotes, not proof of skill.
+- The random control is a single draw per scenario. A fair comparison uses many draws (planned).
+- 50 survivor large caps, daily data from Yahoo Finance, US stocks only. India and crypto are not covered.
+- No significance tests yet (planned: bootstrap confidence bands, SPA test across models).
 
 ## Roadmap
-1. (done) App skeleton + sample data + tests
-2. Colab notebook that precomputes real 2011-2025 scenario replays into the results folder
-3. Significance tests and a leaderboard, CSV / PDF export
+1. (done) App skeleton, sample data, tests
+2. (done) Real point-in-time scenario replays for 2015-2025
+3. Many random-control draws, bootstrap bands, significance tests, leaderboard, CSV / PDF export
 4. Stress Lab (synthetic crises, what-if sliders) and longer history (1927+ index data)
