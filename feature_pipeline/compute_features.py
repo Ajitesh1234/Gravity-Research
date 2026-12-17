@@ -8,6 +8,7 @@ cutoff safety and exact ``feature_list.json`` column alignment.
 from __future__ import annotations
 
 import json
+import logging
 from datetime import date, datetime
 from pathlib import Path
 from typing import Any
@@ -45,6 +46,8 @@ DEFAULT_MICROSTRUCTURE_CONFIG: dict[str, Any] = {
 }
 
 OHLCV_BASE_COLS = {"date", "ticker", "open", "high", "low", "close", "volume"}
+
+logger = logging.getLogger(__name__)
 
 
 def _coerce_raw_data(ticker: str, raw_data_dict: dict[str, Any] | pl.DataFrame) -> pl.DataFrame:
@@ -130,11 +133,18 @@ def generate_universe_inference_features(
     feature_list_path: str | Path | None = None,
     config: dict[str, Any] | None = None,
     min_history: int = 30,
+    max_stale_days: int = 5,
+    max_missing_frac: float = 0.5,
 ) -> tuple[pl.DataFrame, np.ndarray]:
     """Compute aligned inference features across the full universe using ``features/``.
 
     Preserves 100% parity with training across technical, microstructure,
     cross-sectional, macro, and optional PIT fundamental features.
+
+    Tickers are SKIPPED (with a logged warning) when their latest close is missing, their data is more
+    than ``max_stale_days`` older than the newest date in the universe, or more than
+    ``max_missing_frac`` of their features are missing. The returned ``meta`` and feature matrix only
+    contain the tickers that were kept, in the same order.
     """
     cfg = config or DEFAULT_TECHNICAL_CONFIG
     df = _coerce_raw_data("UNKNOWN", ohlcv_df)
@@ -152,8 +162,32 @@ def generate_universe_inference_features(
     if fundamentals_df is not None and fundamentals_df.height > 0:
         featured = compute_fundamental_features(featured, fundamentals_df, {})
 
+    produced = set(featured.columns)
     featured, feature_names = _align_feature_matrix(featured, feature_list_path)
+    absent = [c for c in feature_names if c not in produced]
+    if absent:
+        logger.warning("%d feature(s) in feature_list.json were not produced and are set to 0: %s", len(absent), absent)
+
     latest = featured.sort(["ticker", "date"]).group_by("ticker", maintain_order=True).tail(1).sort("ticker")
-    meta = latest.select(["date", "ticker"])
-    arr = latest.select(feature_names).fill_null(0.0).fill_nan(0.0).to_numpy().astype(np.float32)
+    raw = latest.select([pl.col(c).cast(pl.Float64) for c in feature_names]).to_numpy()
+    missing_frac = (~np.isfinite(raw)).mean(axis=1) if raw.shape[1] else np.zeros(latest.height)
+    close = latest["close"].cast(pl.Float64).to_numpy()
+    age_days = latest.select((pl.col("date").max() - pl.col("date")).dt.total_days().alias("age"))["age"].to_numpy()
+
+    # Skip tickers whose latest bar is unusable instead of scoring an all-zero feature vector
+    keep = np.ones(latest.height, dtype=bool)
+    for i, tkr in enumerate(latest["ticker"].to_list()):
+        reasons: list[str] = []
+        if not np.isfinite(close[i]) or close[i] <= 0:
+            reasons.append("latest close is missing")
+        if age_days[i] > max_stale_days:
+            reasons.append(f"data is {int(age_days[i])} days older than the rest of the universe")
+        if missing_frac[i] > max_missing_frac:
+            reasons.append(f"{missing_frac[i]:.0%} of features are missing")
+        if reasons:
+            keep[i] = False
+            logger.warning("Skipping %s: %s", tkr, "; ".join(reasons))
+
+    meta = latest.select(["date", "ticker"]).filter(pl.Series(keep))
+    arr = np.nan_to_num(raw[keep], nan=0.0, posinf=0.0, neginf=0.0).astype(np.float32)
     return meta, arr
