@@ -1,0 +1,530 @@
+[
+  {
+    "scenario_id": "china_2015",
+    "model_id": "lgbm",
+    "train_end": "2015-06-18",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 65361
+  },
+  {
+    "scenario_id": "china_2015",
+    "model_id": "catboost",
+    "train_end": "2015-06-18",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 65361
+  },
+  {
+    "scenario_id": "china_2015",
+    "model_id": "xgboost",
+    "train_end": "2015-06-18",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 65361
+  },
+  {
+    "scenario_id": "china_2015",
+    "model_id": "ensemble",
+    "train_end": "2015-06-18",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 65361
+  },
+  {
+    "scenario_id": "china_2015",
+    "model_id": "random_top_k",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "china_2015",
+    "model_id": "buy_hold",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "calm_2017",
+    "model_id": "lgbm",
+    "train_end": "2016-11-03",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 82791
+  },
+  {
+    "scenario_id": "calm_2017",
+    "model_id": "catboost",
+    "train_end": "2016-11-03",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 82791
+  },
+  {
+    "scenario_id": "calm_2017",
+    "model_id": "xgboost",
+    "train_end": "2016-11-03",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 82791
+  },
+  {
+    "scenario_id": "calm_2017",
+    "model_id": "ensemble",
+    "train_end": "2016-11-03",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 82791
+  },
+  {
+    "scenario_id": "calm_2017",
+    "model_id": "random_top_k",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "calm_2017",
+    "model_id": "buy_hold",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "volmageddon_2018",
+    "model_id": "lgbm",
+    "train_end": "2017-11-28",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 96191
+  },
+  {
+    "scenario_id": "volmageddon_2018",
+    "model_id": "catboost",
+    "train_end": "2017-11-28",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 96191
+  },
+  {
+    "scenario_id": "volmageddon_2018",
+    "model_id": "xgboost",
+    "train_end": "2017-11-28",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 96191
+  },
+  {
+    "scenario_id": "volmageddon_2018",
+    "model_id": "ensemble",
+    "train_end": "2017-11-28",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 96191
+  },
+  {
+    "scenario_id": "volmageddon_2018",
+    "model_id": "random_top_k",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "volmageddon_2018",
+    "model_id": "buy_hold",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "q4_2018",
+    "model_id": "lgbm",
+    "train_end": "2018-08-03",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 104741
+  },
+  {
+    "scenario_id": "q4_2018",
+    "model_id": "catboost",
+    "train_end": "2018-08-03",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 104741
+  },
+  {
+    "scenario_id": "q4_2018",
+    "model_id": "xgboost",
+    "train_end": "2018-08-03",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 104741
+  },
+  {
+    "scenario_id": "q4_2018",
+    "model_id": "ensemble",
+    "train_end": "2018-08-03",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 104741
+  },
+  {
+    "scenario_id": "q4_2018",
+    "model_id": "random_top_k",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "q4_2018",
+    "model_id": "buy_hold",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "covid_2020",
+    "model_id": "lgbm",
+    "train_end": "2019-12-18",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 122041
+  },
+  {
+    "scenario_id": "covid_2020",
+    "model_id": "catboost",
+    "train_end": "2019-12-18",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 122041
+  },
+  {
+    "scenario_id": "covid_2020",
+    "model_id": "xgboost",
+    "train_end": "2019-12-18",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 122041
+  },
+  {
+    "scenario_id": "covid_2020",
+    "model_id": "ensemble",
+    "train_end": "2019-12-18",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 122041
+  },
+  {
+    "scenario_id": "covid_2020",
+    "model_id": "random_top_k",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "covid_2020",
+    "model_id": "buy_hold",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "bull_2021",
+    "model_id": "lgbm",
+    "train_end": "2020-11-05",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 133191
+  },
+  {
+    "scenario_id": "bull_2021",
+    "model_id": "catboost",
+    "train_end": "2020-11-05",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 133191
+  },
+  {
+    "scenario_id": "bull_2021",
+    "model_id": "xgboost",
+    "train_end": "2020-11-05",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 133191
+  },
+  {
+    "scenario_id": "bull_2021",
+    "model_id": "ensemble",
+    "train_end": "2020-11-05",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 133191
+  },
+  {
+    "scenario_id": "bull_2021",
+    "model_id": "random_top_k",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "bull_2021",
+    "model_id": "buy_hold",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "bear_2022",
+    "model_id": "lgbm",
+    "train_end": "2021-11-04",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 145741
+  },
+  {
+    "scenario_id": "bear_2022",
+    "model_id": "catboost",
+    "train_end": "2021-11-04",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 145741
+  },
+  {
+    "scenario_id": "bear_2022",
+    "model_id": "xgboost",
+    "train_end": "2021-11-04",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 145741
+  },
+  {
+    "scenario_id": "bear_2022",
+    "model_id": "ensemble",
+    "train_end": "2021-11-04",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 145741
+  },
+  {
+    "scenario_id": "bear_2022",
+    "model_id": "random_top_k",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "bear_2022",
+    "model_id": "buy_hold",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "svb_2023",
+    "model_id": "lgbm",
+    "train_end": "2023-01-06",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 160441
+  },
+  {
+    "scenario_id": "svb_2023",
+    "model_id": "catboost",
+    "train_end": "2023-01-06",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 160441
+  },
+  {
+    "scenario_id": "svb_2023",
+    "model_id": "xgboost",
+    "train_end": "2023-01-06",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 160441
+  },
+  {
+    "scenario_id": "svb_2023",
+    "model_id": "ensemble",
+    "train_end": "2023-01-06",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 160441
+  },
+  {
+    "scenario_id": "svb_2023",
+    "model_id": "random_top_k",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "svb_2023",
+    "model_id": "buy_hold",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "ai_rally_2024",
+    "model_id": "lgbm",
+    "train_end": "2023-09-01",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 168641
+  },
+  {
+    "scenario_id": "ai_rally_2024",
+    "model_id": "catboost",
+    "train_end": "2023-09-01",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 168641
+  },
+  {
+    "scenario_id": "ai_rally_2024",
+    "model_id": "xgboost",
+    "train_end": "2023-09-01",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 168641
+  },
+  {
+    "scenario_id": "ai_rally_2024",
+    "model_id": "ensemble",
+    "train_end": "2023-09-01",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 168641
+  },
+  {
+    "scenario_id": "ai_rally_2024",
+    "model_id": "random_top_k",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "ai_rally_2024",
+    "model_id": "buy_hold",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "yen_carry_2024",
+    "model_id": "lgbm",
+    "train_end": "2024-05-16",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 177491
+  },
+  {
+    "scenario_id": "yen_carry_2024",
+    "model_id": "catboost",
+    "train_end": "2024-05-16",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 177491
+  },
+  {
+    "scenario_id": "yen_carry_2024",
+    "model_id": "xgboost",
+    "train_end": "2024-05-16",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 177491
+  },
+  {
+    "scenario_id": "yen_carry_2024",
+    "model_id": "ensemble",
+    "train_end": "2024-05-16",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 177491
+  },
+  {
+    "scenario_id": "yen_carry_2024",
+    "model_id": "random_top_k",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "yen_carry_2024",
+    "model_id": "buy_hold",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "tariffs_2025",
+    "model_id": "lgbm",
+    "train_end": "2024-12-17",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 184891
+  },
+  {
+    "scenario_id": "tariffs_2025",
+    "model_id": "catboost",
+    "train_end": "2024-12-17",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 184891
+  },
+  {
+    "scenario_id": "tariffs_2025",
+    "model_id": "xgboost",
+    "train_end": "2024-12-17",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 184891
+  },
+  {
+    "scenario_id": "tariffs_2025",
+    "model_id": "ensemble",
+    "train_end": "2024-12-17",
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 184891
+  },
+  {
+    "scenario_id": "tariffs_2025",
+    "model_id": "random_top_k",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  },
+  {
+    "scenario_id": "tariffs_2025",
+    "model_id": "buy_hold",
+    "train_end": null,
+    "data_tier": "A",
+    "data_version": "us_equity_latest@2026-12-16#2451f09b",
+    "n_train_rows": 0
+  }
+]

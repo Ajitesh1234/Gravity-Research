@@ -1,0 +1,12 @@
+# Extra packages needed to REBUILD the Model Arena results (python -m arena.build_results)
+polars>=1.0.0
+pyarrow>=14.0.0
+pandas>=2.0.0
+numpy>=1.24.0
+scipy>=1.11.0
+scikit-learn>=1.3.0
+pyyaml>=6.0.1
+lightgbm>=4.0.0
+xgboost>=2.0.0
+catboost>=1.2.0
+hmmlearn>=0.3.0

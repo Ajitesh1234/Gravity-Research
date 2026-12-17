@@ -54,3 +54,8 @@ htmlcov/
 data/raw/
 data/processed/
 output/
+
+# Model Arena
+!results/*.parquet
+data_cache/
+catboost_info/
