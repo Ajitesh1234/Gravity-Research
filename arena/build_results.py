@@ -25,7 +25,14 @@ ROOT = Path(__file__).resolve().parents[1]
 if str(ROOT) not in sys.path:
     sys.path.insert(0, str(ROOT))
 
-from arena.precompute import DEFAULT_SCENARIOS, ArenaConfig, run_scenario, write_results  # noqa: E402
+from arena.precompute import (  # noqa: E402
+    DEFAULT_SCENARIOS,
+    ArenaConfig,
+    random_control_draws,
+    run_scenario,
+    write_random_draws,
+    write_results,
+)
 
 NON_STATIONARY = {
     "date",
@@ -84,6 +91,12 @@ def main() -> int:
     ap.add_argument("--only", nargs="*", help="scenario ids to run")
     ap.add_argument("--redo", action="store_true", help="rebuild scenarios that already exist in --out")
     ap.add_argument("--fast", action="store_true", help="tiny models, only for testing the plumbing")
+    ap.add_argument("--random-draws", type=int, default=200, help="random pickers per scenario (luck control)")
+    ap.add_argument(
+        "--stats-only",
+        action="store_true",
+        help="only (re)compute the random-picker draws for the scenarios already in --out; no training",
+    )
     args = ap.parse_args()
 
     data_dir = Path(args.data_dir)
@@ -104,12 +117,29 @@ def main() -> int:
     data_version = f"us_equity_latest@{raw['date'].max()!s}#{sha}"
     print("data version:", data_version)
 
+    out = Path(args.out)
+    cfg = ArenaConfig()
+
+    def add_draws(scenario) -> None:  # random pickers need prices only (no features, no training)
+        if args.random_draws <= 0:
+            return
+        mask = (pl.col("date") >= scenario.start) & (pl.col("date") <= scenario.end)
+        window = raw.filter(mask).select("date", "ticker", "open", "close", "volume")
+        write_random_draws(out, random_control_draws(window, scenario.id, sim_cfg, cfg, args.random_draws))
+        print(f"[{scenario.id}] {args.random_draws} random draws saved")
+
+    if args.stats_only:
+        have = {s["id"] for s in json.loads((out / "scenarios.json").read_text())}
+        for sc in DEFAULT_SCENARIOS:
+            if sc.id in have and (not args.only or sc.id in args.only):
+                add_draws(sc)
+        return 0
+
     frame, feature_cols = build_frame(raw, macro, feat_cfg, train_cfg)
     X_all = frame.select(feature_cols).fill_null(0.0).fill_nan(0.0).to_numpy().astype(np.float32)
     labels = frame["label"].cast(pl.Float64).to_numpy().astype(float)  # null -> NaN
     print(f"features: {len(feature_cols)} | rows: {frame.height:,}")
 
-    out = Path(args.out)
     done: set[str] = set()
     if (out / "scenarios.json").exists() and not args.redo:
         done = {s["id"] for s in json.loads((out / "scenarios.json").read_text())}
@@ -118,12 +148,12 @@ def main() -> int:
         print("nothing to do (use --redo to rebuild)")
         return 0
 
-    cfg = ArenaConfig()
     for sc in todo:
         res = run_scenario(frame, X_all, labels, sc, sim_cfg, train_cfg, cfg, data_version, fast=args.fast)
         if res is not None:
             write_results(out, DEFAULT_SCENARIOS, {sc.id: res})  # saved after every scenario
             print(f"[{sc.id}] saved")
+            add_draws(sc)
     print("done ->", out.resolve())
     return 0
 

@@ -259,6 +259,44 @@ def run_scenario(
     return ScenarioOutput(pd.concat(frames, ignore_index=True), runs, train_end, int(train_mask.sum()))
 
 
+def random_control_draws(
+    window: pl.DataFrame,
+    scenario_id: str,
+    sim_cfg: dict[str, Any],
+    cfg: ArenaConfig = ArenaConfig(),
+    n_draws: int = 100,
+) -> pd.DataFrame:
+    """Total return / Sharpe / drawdown of `n_draws` RANDOM top-k pickers (same rule, same costs) for one scenario."""
+    from arena.core import compute_metrics
+
+    win = window.sort(["date", "ticker"])
+    rows = []
+    for i in range(n_draws):
+        rng = np.random.default_rng(_seed(f"{scenario_id}:draw:{i}"))
+        sig = rebalance_signals(win, rng.random(win.height), cfg.top_k, cfg.rebalance_every)
+        m = compute_metrics(portfolio_returns(win, sig, sim_cfg, cfg))
+        rows.append(
+            {
+                "scenario_id": scenario_id,
+                "draw": i,
+                "total_return": m["total_return"],
+                "sharpe": m["sharpe"],
+                "max_drawdown": m["max_drawdown"],
+            }
+        )
+    return pd.DataFrame(rows)
+
+
+def write_random_draws(out_dir: str | Path, new: pd.DataFrame) -> None:
+    """Add/replace the random-control draws of the scenarios in `new` (keeps the other scenarios)."""
+    path = Path(out_dir) / "random_draws.parquet"
+    path.parent.mkdir(parents=True, exist_ok=True)
+    if path.exists():
+        old = pd.read_parquet(path)
+        new = pd.concat([old[~old["scenario_id"].isin(set(new["scenario_id"]))], new], ignore_index=True)
+    new.to_parquet(path, index=False)
+
+
 # ----------------------------------------------------------------------------------------------
 # Output (merges with what is already in the folder, so interrupted runs can be resumed)
 # ----------------------------------------------------------------------------------------------

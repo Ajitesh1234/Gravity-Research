@@ -59,6 +59,15 @@ def make_sample_results(seed: int = 7) -> Results:
                 }
             )
 
+    draw_rows = []
+    for sc in scenarios:
+        mkt = next(f for f in frames if f["scenario_id"].iloc[0] == sc.id and f["model_id"].iloc[0] == _BENCHMARK[0])
+        base = float((1 + mkt["ret"]).prod() - 1)
+        for i, tr in enumerate(rng.normal(base - 0.03, 0.05, 50)):
+            draw_rows.append(
+                {"scenario_id": sc.id, "draw": i, "total_return": float(tr), "sharpe": 0.0, "max_drawdown": -0.1}
+            )
+
     models = {mid: ModelInfo(mid, name, family) for mid, name, family, _, _ in _MODELS}
     models[_BENCHMARK[0]] = ModelInfo(_BENCHMARK[0], _BENCHMARK[1], _BENCHMARK[2], is_benchmark=True)
     return Results(
@@ -67,4 +76,5 @@ def make_sample_results(seed: int = 7) -> Results:
         runs=pd.DataFrame(runs),
         returns=pd.concat(frames, ignore_index=True),
         is_sample=True,
+        random_draws=pd.DataFrame(draw_rows),
     )

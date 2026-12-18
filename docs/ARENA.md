@@ -35,20 +35,32 @@ Local: `pip install -r requirements-arena-build.txt` then `python -m arena.build
 | `models.json` | list of `{id, name, family, is_benchmark}` |
 | `runs.json` | one row per scenario and model: `{scenario_id, model_id, train_end, data_tier, data_version}` (`train_end` is null for benchmarks) |
 | `returns.parquet` | long table: `scenario_id, model_id, date, ret` (daily portfolio return as a fraction of capital) |
+| `random_draws.parquet` | optional: one row per random picker: `scenario_id, draw, total_return, sharpe, max_drawdown` |
 
 ## The honesty rule
 A model is shown as **Out-of-sample** only if its `train_end` is at least `embargo` days (default 30) before the
 scenario start. Otherwise it is flagged **In-sample (inflated)**. A missing `train_end` is never trusted.
 `tests/unit/test_arena_results.py` fails if any committed result is not out-of-sample.
 
+## Skill or luck? (the statistics)
+- **Random pickers:** 200 random top-10 pickers per scenario (`results/random_draws.parquet`), same rule and costs.
+  The app shows what share of them each model beats, and a coin-flip (sign) test across scenarios.
+- **Block bootstrap interval:** the average yearly excess return over buy & hold, with a 95% range and a p-value
+  ("luck chance"). Days are resampled in blocks of 10 because daily returns are not independent.
+- **Reality check:** a Hansen-style test across all models that corrects for trying several and showing the best.
+- Rebuild only these draws: `python -m arena.build_results --out results --stats-only --random-draws 200`.
+
 ## Limitations (read before quoting any number)
-- 11 scenarios that overlap in time are NOT 11 independent experiments. Wins and losses here are anecdotes, not proof of skill.
-- The random control is a single draw per scenario. A fair comparison uses many draws (planned).
+- 11 hand-picked periods of one market is a small sample. The windows do not overlap, but they share one market and one
+  stock list, so treat wins and losses as evidence to weigh, not proof of skill.
+- The LightGBM settings were tuned on data that includes these scenarios (settings only, not the trained weights),
+  a small optimistic bias. CatBoost and XGBoost use default config settings.
 - 50 survivor large caps, daily data from Yahoo Finance, US stocks only. India and crypto are not covered.
-- No significance tests yet (planned: bootstrap confidence bands, SPA test across models).
+- Random pickers hold only 10 stocks and pay trading costs, so they trail buy & hold. Beating random is the fairer
+  test for a stock-picking model; beating buy & hold is the harder, more practical one.
 
 ## Roadmap
 1. (done) App skeleton, sample data, tests
 2. (done) Real point-in-time scenario replays for 2015-2025
-3. Many random-control draws, bootstrap bands, significance tests, leaderboard, CSV / PDF export
-4. Stress Lab (synthetic crises, what-if sliders) and longer history (1927+ index data)
+3. (done) Random-control draws, bootstrap ranges, reality check, leaderboard
+4. CSV / PDF export, then Stress Lab (synthetic crises, what-if sliders) and longer history (1927+ index data)

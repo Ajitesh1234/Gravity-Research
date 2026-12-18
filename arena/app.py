@@ -29,6 +29,7 @@ from arena.core import (  # noqa: E402
     run_table,
     wide_returns,
 )
+from arena.stats import BENCH, leaderboard, scenario_comparison  # noqa: E402
 
 DISCLAIMER = "Research only. Not financial advice. Past performance does not predict future results."
 
@@ -46,14 +47,113 @@ def _num(x: float) -> str:
     return "n/a" if pd.isna(x) else f"{x:.2f}"
 
 
+def _p(x: float) -> str:
+    return "n/a" if pd.isna(x) else f"{x:.3f}"
+
+
+def _range(low: float, high: float) -> str:
+    return "n/a" if pd.isna(low) or pd.isna(high) else f"{low * 100:.1f}% to {high * 100:.1f}%"
+
+
+@st.cache_data(show_spinner="Running the luck checks ...")
+def _comparison(results_dir: str, scenario_id: str, model_ids: tuple[str, ...]) -> pd.DataFrame:
+    res = _load(results_dir)
+    sc = next(s for s in res.scenarios if s.id == scenario_id)
+    return scenario_comparison(res, sc, list(model_ids))
+
+
+@st.cache_data(show_spinner="Running the luck checks ...")
+def _leaderboard(results_dir: str, model_ids: tuple[str, ...]) -> tuple[pd.DataFrame, dict]:
+    return leaderboard(_load(results_dir), list(model_ids))
+
+
+def leaderboard_view(results: Results, results_dir: str) -> None:
+    st.subheader("Leaderboard: all scenarios together")
+    st.caption(
+        "Every model is judged on ALL scenarios at once. The scenario windows do not overlap, "
+        "so their daily returns are stitched together in time order."
+    )
+    pickable = [m for m in results.models if m != BENCH and m in set(results.returns["model_id"])]
+    with st.sidebar:
+        chosen = st.multiselect("Models", pickable, default=pickable, format_func=lambda m: results.models[m].name)
+    if not chosen:
+        st.info("Select at least one model in the sidebar.")
+        return
+    table, rc = _leaderboard(results_dir, tuple(chosen))
+    if table.empty:
+        st.info("Not enough results for a leaderboard.")
+        return
+
+    shown = pd.DataFrame(
+        {
+            "Model": table["model"],
+            "Scenarios": table["scenarios"].astype(int),
+            "Beat buy & hold": table["beat_buy_hold"].astype(int).astype(str)
+            + " of "
+            + table["scenarios"].astype(int).astype(str),
+            "Beat random pickers": [
+                "n/a" if pd.isna(p) else f"{int(w)} of {int(n)}"
+                for w, p, n in zip(table["beat_random_median"], table["p_vs_random"], table["scenarios"], strict=True)
+            ],
+            "Luck chance vs random": table["p_vs_random"].map(_p),
+            "Extra return per year vs buy & hold": table["excess_per_year"].map(_pct),
+            "95% range": [_range(lo, hi) for lo, hi in zip(table["low"], table["high"], strict=True)],
+            "Luck chance vs buy & hold": table["p_value"].map(_p),
+            "Sharpe (vs 0)": table["sharpe"].map(_num),
+        }
+    )
+    st.dataframe(shown, width="stretch", hide_index=True)
+
+    if "p_value" in rc and not pd.isna(rc["p_value"]):
+        p = rc["p_value"]
+        if p < 0.05:
+            st.success(
+                f"Reality check across {len(rc['models'])} models: p = {p:.3f}. The best model ({rc['best_model']}) "
+                "beats buy & hold by more than luck would usually allow."
+            )
+        else:
+            st.warning(
+                f"Reality check across {len(rc['models'])} models: p = {p:.3f}. NOT proven. If none of the models had "
+                f"any skill, the best one would look at least this good about {p * 100:.0f}% of the time."
+            )
+
+    st.markdown("**Extra return vs buy & hold in each scenario (percentage points)**")
+    rows = {}
+    for sc in results.scenarios:
+        w = wide_returns(results, sc.id, [*chosen, BENCH])
+        if w.empty or BENCH not in w.columns:
+            continue
+        tot = (1 + w).prod() - 1
+        rows[sc.name] = {results.models[m].name: (tot[m] - tot[BENCH]) * 100 for m in w.columns if m != BENCH}
+    st.bar_chart(pd.DataFrame(rows).T)
+
+    with st.expander("How to read this"):
+        st.markdown(
+            "- **Luck chance** (p-value): how often pure luck would produce a result at least this good. "
+            "Below 0.05 is usually called significant; above 0.10 means not proven.\n"
+            "- **Beat random pickers**: in how many scenarios the model's total return beat the MIDDLE random picker "
+            "(200 random top-10 pickers with the same costs). The luck chance is a coin-flip (sign) test.\n"
+            "- **Reality check**: corrects for having tried several models and showing the best one.\n"
+            "- Random pickers usually trail buy & hold because they hold only 10 stocks and pay trading costs, "
+            "so beating random is the fairer test for a stock-picking model."
+        )
+
+
 def main() -> None:
     st.set_page_config(page_title="Gravity Model Arena", layout="wide")
     st.title("Gravity Model Arena")
     st.caption(DISCLAIMER)
 
-    results = _load(os.environ.get("ARENA_RESULTS_DIR", str(ROOT / "results")))
+    results_dir = os.environ.get("ARENA_RESULTS_DIR", str(ROOT / "results"))
+    results = _load(results_dir)
     if results.is_sample:
         st.warning("SAMPLE DATA: these are synthetic, randomly generated numbers for demonstration. Not real results.")
+
+    with st.sidebar:
+        view = st.radio("View", ["Scenario", "Leaderboard (all scenarios)"])
+    if view != "Scenario":
+        leaderboard_view(results, results_dir)
+        return
 
     with st.sidebar:
         st.header("Pick a scenario")
@@ -119,6 +219,30 @@ def main() -> None:
     )
     st.dataframe(shown, width="stretch")
 
+    st.markdown("**Skill or luck?**")
+    cmp_ = _comparison(results_dir, scenario_id, tuple(model_ids))
+    if cmp_.empty:
+        st.caption("Needs the buy & hold benchmark to compare against.")
+    else:
+        luck = pd.DataFrame(
+            {
+                "Model": cmp_["model"],
+                "Total return": cmp_["total_return"].map(_pct),
+                "vs buy & hold": cmp_["vs_buy_hold"].map(_pct),
+                "Extra return per year": cmp_["excess_per_year"].map(_pct),
+                "95% range": [_range(lo, hi) for lo, hi in zip(cmp_["low"], cmp_["high"], strict=True)],
+                "Luck chance": cmp_["p_value"].map(_p),
+                "Beats % of random pickers": cmp_["beats_random_pct"].map(
+                    lambda v: "n/a" if pd.isna(v) else f"{v:.0f}%"
+                ),
+            }
+        )
+        st.dataframe(luck, width="stretch", hide_index=True)
+        st.caption(
+            "Short windows give wide ranges: with a few months of data, even a real edge often cannot be told apart "
+            "from luck. Luck chance = how often luck alone would do at least this well."
+        )
+
     st.markdown("**Is this test honest?**")
     st.dataframe(honesty.drop(columns=["_status_key"]), width="stretch", hide_index=True)
 
@@ -127,6 +251,9 @@ def main() -> None:
             "- Results are precomputed offline; this app does not train or trade.\n"
             "- Stock lists use today's constituents, so survivorship bias is reduced, not removed.\n"
             "- Costs and slippage are modelled, but real trading would differ.\n"
+            "- The LightGBM settings were tuned on data that includes these scenarios (settings only, not trained "
+            "weights), a small optimistic bias. CatBoost and XGBoost use default config settings.\n"
+            "- 11 hand-picked periods of one market is a small sample.\n"
             "- A model is out-of-sample only if it was trained before the scenario started (see embargo)."
         )
 

@@ -25,3 +25,13 @@ def test_app_runs_and_switches_scenario(tmp_path: Path, monkeypatch: pytest.Monk
     at.selectbox[0].select("covid_2020").run()
     assert not at.exception
     assert not any("IN-SAMPLE" in w.value for w in at.warning)
+
+
+def test_app_leaderboard_view(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> None:
+    monkeypatch.setenv("ARENA_RESULTS_DIR", str(tmp_path))
+    at = AppTest.from_file(str(APP), default_timeout=90).run()
+    at.sidebar.radio[0].set_value("Leaderboard (all scenarios)").run()
+    assert not at.exception
+    assert len(at.dataframe) >= 1
+    verdicts = [e.value for e in [*at.warning, *at.success]]
+    assert any("Reality check" in v for v in verdicts)
