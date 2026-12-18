@@ -59,6 +59,18 @@ scenario start. Otherwise it is flagged **In-sample (inflated)**. A missing `tra
 - Random pickers hold only 10 stocks and pay trading costs, so they trail buy & hold. Beating random is the fairer
   test for a stock-picking model; beating buy & hold is the harder, more practical one.
 
+## Long-history data (Step 5, for building a better model)
+The Arena models only have data from 2010, so there is no clean development period. `research/colab_driver/arena_fetch_history.ipynb`
+(or `python -m arena.fetch_history --out data_long`) downloads about 1,100 stocks that were EVER in the S&P 500, from 2000,
+and adds an `in_sp500` flag that is true only on the dates a stock was really an index member (membership list from
+github.com/fja05680/sp500). It publishes the files to a GitHub release called `history-data`.
+- **Why the flag:** today's index members are past winners. Restricting each day's picks to stocks that were members then
+  removes much of that hindsight.
+- **What is still missing:** companies that were delisted (bankruptcies, takeovers) mostly have no Yahoo data, so survivorship
+  bias is reduced, not removed. `fetch_report.json` lists how many symbols failed.
+- **The rule for using it:** develop and compare model ideas only on data up to 2014, freeze the choice, then test once on the
+  2015-2025 scenarios. Every idea tried is logged, so the final statistics can be corrected for how many were tried.
+
 ## Roadmap
 1. (done) App skeleton, sample data, tests
 2. (done) Real point-in-time scenario replays for 2015-2025
