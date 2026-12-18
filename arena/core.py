@@ -20,6 +20,7 @@ TRADING_DAYS = 252
 DEFAULT_EMBARGO_DAYS = 30
 RETURN_COLUMNS = ("scenario_id", "model_id", "date", "ret")
 RUN_COLUMNS = ("scenario_id", "model_id", "train_end", "data_tier", "data_version")
+DRAW_COLUMNS = ("scenario_id", "draw", "total_return", "sharpe", "max_drawdown")
 
 TestStatus = Literal["out_of_sample", "in_sample", "benchmark"]
 
@@ -55,6 +56,7 @@ class Results:
     runs: pd.DataFrame  # one row per (scenario, model): train_end, data_tier, data_version
     returns: pd.DataFrame  # long: scenario_id, model_id, date, ret (daily portfolio return)
     is_sample: bool = False
+    random_draws: pd.DataFrame | None = None  # optional: scenario_id, draw, total_return, sharpe, max_drawdown
 
 
 # ----------------------------------------------------------------------------------------------
@@ -189,6 +191,16 @@ def validate_results(results: Results) -> None:
         raise ValueError("duplicate (scenario_id, model_id, date) rows in returns")
     if not np.isfinite(results.returns["ret"].to_numpy(dtype=float)).all():
         raise ValueError("returns contain NaN or infinite values")
+    if results.random_draws is not None:
+        draws = results.random_draws
+        missing_d = [c for c in DRAW_COLUMNS if c not in draws.columns]
+        if missing_d:
+            raise ValueError(f"random_draws table is missing columns: {missing_d}")
+        unknown_d = set(draws["scenario_id"]) - scenario_ids
+        if unknown_d:
+            raise ValueError(f"random_draws refer to unknown scenarios: {sorted(unknown_d)}")
+        if not np.isfinite(draws["total_return"].to_numpy(dtype=float)).all():
+            raise ValueError("random_draws contain NaN or infinite total returns")
     keys = set(zip(results.returns["scenario_id"], results.returns["model_id"], strict=True))
     run_keys = set(zip(results.runs["scenario_id"], results.runs["model_id"], strict=True))
     no_run = keys - run_keys
@@ -229,6 +241,10 @@ def load_results(results_dir: str | Path) -> Results:
     runs = pd.DataFrame(json.loads((base / "runs.json").read_text(encoding="utf-8")))
     returns = pd.read_parquet(base / "returns.parquet")
     returns["date"] = pd.to_datetime(returns["date"])
-    results = Results(scenarios=scenarios, models=models, runs=runs, returns=returns, is_sample=False)
+    draws_path = base / "random_draws.parquet"
+    draws = pd.read_parquet(draws_path) if draws_path.exists() else None
+    results = Results(
+        scenarios=scenarios, models=models, runs=runs, returns=returns, is_sample=False, random_draws=draws
+    )
     validate_results(results)
     return results

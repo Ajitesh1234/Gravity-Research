@@ -19,9 +19,11 @@ from arena.precompute import (
     buy_hold_returns,
     inner_split,
     portfolio_returns,
+    random_control_draws,
     rebalance_signals,
     run_scenario,
     training_cutoff,
+    write_random_draws,
     write_results,
 )
 
@@ -224,3 +226,32 @@ def test_run_scenario_skips_when_history_is_too_short() -> None:
         frame, np.zeros((frame.height, 1), dtype=np.float32), np.zeros(frame.height), sc, {}, {}, log=lambda _m: None
     )
     assert out is None
+
+
+# ---------------------------------------------------------------- random control
+def test_random_control_draws_are_reproducible_and_varied() -> None:
+    df, _ = _window(30)
+    sim = yaml.safe_load((ROOT / "configs" / "simulation.yaml").read_text())
+    cfg = ArenaConfig(top_k=1, rebalance_every=5)
+    a = random_control_draws(df, "sc", sim, cfg, n_draws=8)
+    b = random_control_draws(df, "sc", sim, cfg, n_draws=8)
+    assert list(a.columns) == ["scenario_id", "draw", "total_return", "sharpe", "max_drawdown"]
+    assert a["total_return"].tolist() == b["total_return"].tolist()  # same seeds, same draws
+    assert a["total_return"].nunique() > 1  # different draws pick different stocks
+    other = random_control_draws(df, "other_scenario", sim, cfg, n_draws=8)
+    assert other["total_return"].tolist() != a["total_return"].tolist()  # seeds depend on the scenario
+
+
+def test_write_random_draws_replaces_only_that_scenario(tmp_path: Path) -> None:
+    def draws(sid: str, value: float) -> pd.DataFrame:
+        return pd.DataFrame(
+            {"scenario_id": sid, "draw": range(3), "total_return": value, "sharpe": 0.0, "max_drawdown": -0.1}
+        )
+
+    write_random_draws(tmp_path, draws("s1", 0.1))
+    write_random_draws(tmp_path, draws("s2", 0.2))
+    write_random_draws(tmp_path, draws("s1", 0.3))
+    out = pd.read_parquet(tmp_path / "random_draws.parquet")
+    assert len(out) == 6
+    assert set(out.loc[out["scenario_id"] == "s1", "total_return"]) == {0.3}
+    assert set(out.loc[out["scenario_id"] == "s2", "total_return"]) == {0.2}
