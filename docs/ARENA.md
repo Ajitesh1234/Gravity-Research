@@ -11,7 +11,15 @@ streamlit run arena/app.py
 It reads `results/` (committed in this repo). With no results folder it shows clearly-labelled SAMPLE data.
 To use another folder: `set ARENA_RESULTS_DIR=path\to\results` (Windows) and run the same command.
 
-## What the real results are
+## Two result sets
+The app's sidebar lets you switch between them (it only shows the switch when both folders exist).
+- `results/`: the original 50 US large caps, 11 scenarios, top-10 picks, current recipe (see below).
+- `results_v2/`: the one-shot final test. S&P 500 members at the time (about 600 stocks since 2000), new recipe (v2) against
+  the current recipe (v1) under identical rules, equal-weight members as the benchmark. Rebuild with
+  `python -m arena.final_test --data-dir data_long --stage features`, then `--stage scenarios --draws 0`, then `--stage draws --draws 200`
+  (each stage is resumable). The protocol and the verdict are in `docs/EXPERIMENTS.md`.
+
+## What the first results set (results/) is
 - **Universe:** the 50 US large caps in `configs/universe.yaml` (today's constituents, so survivorship bias is reduced, not removed).
 - **Models:** LightGBM, CatBoost, XGBoost, and an Ensemble (simple average of the three probabilities).
 - **Strategy (same for every model):** every 5 trading days hold the 10 stocks with the highest predicted probability,

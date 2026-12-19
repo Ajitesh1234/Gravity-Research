@@ -144,7 +144,18 @@ def main() -> None:
     st.title("Gravity Model Arena")
     st.caption(DISCLAIMER)
 
-    results_dir = os.environ.get("ARENA_RESULTS_DIR", str(ROOT / "results"))
+    env_dir = os.environ.get("ARENA_RESULTS_DIR")
+    sets = {
+        "Original: 50 US stocks, 11 scenarios": ROOT / "results",
+        "Final test: S&P 500 members, new vs current recipe": ROOT / "results_v2",
+    }
+    available = {name: path for name, path in sets.items() if (path / "returns.parquet").exists()}
+    if env_dir or len(available) < 2:
+        results_dir = env_dir or str(next(iter(available.values()), ROOT / "results"))
+    else:
+        with st.sidebar:
+            choice = st.selectbox("Results set", list(available))
+        results_dir = str(available[choice])
     results = _load(results_dir)
     if results.is_sample:
         st.warning("SAMPLE DATA: these are synthetic, randomly generated numbers for demonstration. Not real results.")
