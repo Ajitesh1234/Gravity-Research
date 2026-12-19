@@ -1,31 +1,37 @@
 [
   {
-    "id": "lgbm",
-    "name": "LightGBM",
+    "id": "v2_lgbm",
+    "name": "v2 LightGBM",
     "family": "tree",
     "is_benchmark": false
   },
   {
-    "id": "catboost",
-    "name": "CatBoost",
+    "id": "v2_catboost",
+    "name": "v2 CatBoost",
     "family": "tree",
     "is_benchmark": false
   },
   {
-    "id": "xgboost",
-    "name": "XGBoost",
+    "id": "v2_xgboost",
+    "name": "v2 XGBoost",
     "family": "tree",
     "is_benchmark": false
   },
   {
-    "id": "ensemble",
-    "name": "Ensemble (average of 3)",
+    "id": "v2_ensemble",
+    "name": "v2 Ensemble (new recipe)",
+    "family": "ensemble",
+    "is_benchmark": false
+  },
+  {
+    "id": "v1_ensemble",
+    "name": "v1 Ensemble (current recipe)",
     "family": "ensemble",
     "is_benchmark": false
   },
   {
     "id": "buy_hold",
-    "name": "Buy & hold (equal weight)",
+    "name": "Equal-weight S&P 500 members",
     "family": "benchmark",
     "is_benchmark": true
   },

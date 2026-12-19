@@ -91,3 +91,45 @@ cell.
 - The current recipe (V0 target and features) is run on the SAME universe and rules as the fair comparison.
 - Configurations tried before freezing: 4 signal variants + 12 portfolio variants = **16** (plus one invalid, leaky run that
   was discarded and is disclosed here). The final significance statistics must be corrected for this count.
+
+
+## Final test: the one-shot run on the 2015-2025 scenarios (result: improvement NOT confirmed)
+Run exactly as frozen above, once. 11 scenarios, every model retrained with only earlier data (all out-of-sample), S&P 500
+members at the time, top 25, rebalance every 10 days, rank buffer 50, repo cost model, 200 random pickers per scenario under
+the same rules. Files: `results_v2/` (view it in the app: sidebar, "Results set").
+
+| scenario | equal-weight members | random picker (median) | current recipe (v1) | new recipe (v2) | v2 beats % of random pickers |
+|---|---|---|---|---|---|
+| 2015-16 China / oil | -14.3% | -16.8% | -16.2% | -15.8% | 66 |
+| Calm 2017 | +20.9% | +11.8% | +16.1% | +19.9% | 98 |
+| Feb 2018 vol spike | -5.8% | -7.9% | -1.7% | -3.2% | 98 |
+| Q4 2018 | -13.4% | -13.5% | -15.5% | -14.3% | 36 |
+| COVID 2020 | -12.3% | -15.2% | -17.5% | -16.9% | 36 |
+| 2021 bull | +30.5% | +21.9% | +53.0% | +36.2% | 98 |
+| 2022 bear | -19.7% | -23.3% | -28.1% | -23.6% | 46 |
+| Mar 2023 banks | -3.1% | +0.4% | -1.4% | +2.0% | 82 |
+| AI rally 2023-24 | +22.7% | +13.5% | +21.3% | +16.4% | 73 |
+| Aug 2024 yen carry | +7.0% | +5.0% | +6.2% | +6.1% | 65 |
+| 2025 tariff shock | +1.1% | -1.4% | +6.3% | +8.9% | 100 |
+
+**Statistics (all 11 scenarios stitched together, block bootstrap):**
+- **New recipe vs current recipe:** -0.6% a year (95% range -6.1% to +4.9%, luck chance 0.58). The new recipe won 7 of 11
+  scenarios (coin-flip test 0.27). The improvement seen on development data did NOT carry over.
+- **New recipe (v2 Ensemble) vs equal-weight members:** +1.8% a year (95% range -7.9% to +10.8%), luck chance 0.36; after
+  correcting for the 16 configurations tried it is 1.0. Reality check across the 5 real models: p = 0.42. Not proven.
+- **Versus random pickers (same rules and costs):** v2 LightGBM and v2 XGBoost beat the median random picker in 9 of 11
+  scenarios (coin-flip p = 0.033 each), the v2 Ensemble in 8 of 11 (0.113). After correcting for 16 tries these are not
+  significant either (about 0.5 or higher).
+- **Risk:** the models hold 25 stocks and run hotter than the index: volatility 30% vs 22.6%, worst drawdown -59% vs -51%
+  on the stitched series. Random pickers trail the equal-weight members by 2.9% a year.
+
+**Conclusion.** With a rank IC of about 0.04, the models carry a small signal, but it is not strong enough to beat holding the
+S&P 500 members equally after costs, and the new recipe is not provably better than the current one. This is a normal
+outcome for daily price-based stock models, and the framework (point-in-time retraining, luck controls, corrected statistics)
+is what makes the answer trustworthy.
+
+**What was NOT done:** the planned commission-free cost sensitivity was not run.
+
+**Rules from here:** the 2015-2025 scenarios have now been used and must not be used to tune anything again. Further ideas
+(company fundamentals, longer holding periods, a bigger signal) need new information, and their honest test is forward:
+log the weekly signals and judge them on data that did not exist when the model was frozen.

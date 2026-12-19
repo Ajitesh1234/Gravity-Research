@@ -71,9 +71,8 @@ def run(
     flagged = add_membership_flag(prices, intervals) if prices.height else prices
     report = quality_report(prices, tickers, failed)
     if prices.height:
-        report["share_of_rows_in_sp500_at_the_time"] = round(
-            float(flagged["in_sp500"].cast(pl.Float64).mean() or 0.0), 3
-        )
+        share = flagged.select(pl.col("in_sp500").cast(pl.Float64).mean()).item()
+        report["share_of_rows_in_sp500_at_the_time"] = round(float(share), 3)
 
     flagged.write_parquet(out / "us_equity_sp500_long.parquet")
     intervals.write_parquet(out / "sp500_membership.parquet")

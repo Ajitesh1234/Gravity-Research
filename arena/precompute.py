@@ -300,7 +300,13 @@ def write_random_draws(out_dir: str | Path, new: pd.DataFrame) -> None:
 # ----------------------------------------------------------------------------------------------
 # Output (merges with what is already in the folder, so interrupted runs can be resumed)
 # ----------------------------------------------------------------------------------------------
-def write_results(out_dir: str | Path, scenarios: list[Scenario], outputs: dict[str, ScenarioOutput]) -> None:
+def write_results(
+    out_dir: str | Path,
+    scenarios: list[Scenario],
+    outputs: dict[str, ScenarioOutput],
+    models: dict[str, ModelInfo] | None = None,
+    notes: str | None = None,
+) -> None:
     base = Path(out_dir)
     base.mkdir(parents=True, exist_ok=True)
 
@@ -318,7 +324,8 @@ def write_results(out_dir: str | Path, scenarios: list[Scenario], outputs: dict[
             "start": by_id[sid].start.isoformat(),
             "end": by_id[sid].end.isoformat(),
             "kind": by_id[sid].kind,
-            "notes": f"Models trained only on data up to {out.train_end} (point in time). US large caps, equal-weight top-10.",
+            "notes": notes
+            or f"Models trained only on data up to {out.train_end} (point in time). US large caps, equal-weight top-10.",
         }
         for sid, out in outputs.items()
     ]
@@ -332,7 +339,8 @@ def write_results(out_dir: str | Path, scenarios: list[Scenario], outputs: dict[
     sc_path.write_text(json.dumps(sc_rows, indent=2), encoding="utf-8")
     rn_path.write_text(json.dumps(runs, indent=2), encoding="utf-8")
     returns.to_parquet(rt_path, index=False)
-    models = [
-        {"id": m.id, "name": m.name, "family": m.family, "is_benchmark": m.is_benchmark} for m in MODEL_INFO.values()
+    model_rows = [
+        {"id": m.id, "name": m.name, "family": m.family, "is_benchmark": m.is_benchmark}
+        for m in (models or MODEL_INFO).values()
     ]
-    (base / "models.json").write_text(json.dumps(models, indent=2), encoding="utf-8")
+    (base / "models.json").write_text(json.dumps(model_rows, indent=2), encoding="utf-8")

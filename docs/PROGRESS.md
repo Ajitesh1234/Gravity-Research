@@ -1,6 +1,6 @@
 # Gravity-Research: Progress and Resume Guide
 
-Last updated: 18 Dec 2026
+Last updated: 19 Dec 2026
 
 ## Where we are
 - **Phase 1 (correctness fixes): DONE, merged.** Date-grouped purged CV, exact DSR/PSR, causal HMM, next-open execution with costs,
@@ -16,17 +16,19 @@ Last updated: 18 Dec 2026
 
 ## Honest numbers
 - Main pipeline (fixed): Best CPCV Rank IC 0.0335, PSR 0.87, DSR 0.43, SPA p-value 0.354 -> small edge, not significant.
-- Arena (11 non-overlapping scenarios 2015-2025, 200 random pickers each, block bootstrap, reality check):
-  - Ensemble beat buy & hold in 8 of 11 scenarios: +5.3%/yr, 95% range -3.2% to +13.5%, luck chance 0.11.
-    Reality check across the 4 models: p = 0.26 -> NOT proven.
-  - Random top-10 pickers trail buy & hold by about 6.8%/yr (concentration plus trading costs), so beating random is the fairer test.
-    LightGBM beat the median random picker in 10 of 11 scenarios, the Ensemble in 9 of 11 (coin-flip tests p = 0.006 and 0.033,
-    before correcting for trying 4 models). LightGBM's settings were tuned on data that includes these scenarios (small optimistic bias).
-  - Safe wording: "models pick better than random stocks, but I could not prove they beat simply holding all 50."
-    Do NOT claim alpha.
+- Arena v1 (50 stocks, 11 scenarios): Ensemble beat buy & hold in 8 of 11 (+5.3%/yr, 95% range -3.2% to +13.5%, reality check p = 0.26): not proven.
+- Model Lab (docs/EXPERIMENTS.md): on development data (2005-2014) the new recipe lifted IC from 0.031 to 0.042 (borderline).
+- **Final one-shot test (2015-2025, S&P 500 members, results_v2):** the improvement was NOT confirmed. New recipe vs current recipe
+  -0.6%/yr (95% range -6.1% to +4.9%, p = 0.58); new recipe vs equal-weight members +1.8%/yr (95% range -7.9% to +10.8%, p = 0.36);
+  reality check across 5 models p = 0.42. Best models beat the median random picker in 8-9 of 11 scenarios, not significant after
+  correcting for the 16 configurations tried.
+- Safe wording: "I built an honest evaluation framework (point-in-time retraining, luck controls, corrected statistics) and found no
+  statistically significant edge over simply holding the S&P 500 members." Do NOT claim alpha.
 
 ## Known issues / to-do (in this order)
-1. Arena: CSV / PDF export of the leaderboard; deploy the app (Streamlit Community Cloud) and put the link in the README.
+1. Deploy the Arena app (Streamlit Community Cloud) and put the link in the README and resume; keep the honest verdict visible.
+1b. Forward test: record the weekly signals (v2 recipe) and judge them only on data after the freeze date (live paper trading).
+1c. Commission-free cost sensitivity was planned but not run.
 2. Daily data fetch is flaky: Yahoo sometimes returns nothing for a ticker for one day (XOM, INDUSINDBK). Add per-ticker retries.
 3. POL-USD still returns no data on Yahoo: find the right symbol or delete the line. UNI, APT, IMX were removed (look up their Yahoo symbols if wanted).
 4. The model is trained on US stocks only but the weekly job also scores India and crypto: treat those signals as untested.
