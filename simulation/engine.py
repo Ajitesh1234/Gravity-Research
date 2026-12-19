@@ -109,7 +109,9 @@ def compute_volatility_kelly_weights(
     return weights
 
 
-def _pivot_aligned(df: pl.DataFrame, col: str, dates: pd.DatetimeIndex, tickers: list[str], fill: float | None = None) -> np.ndarray:
+def _pivot_aligned(
+    df: pl.DataFrame, col: str, dates: pd.DatetimeIndex, tickers: list[str], fill: float | None = None
+) -> np.ndarray:
     wide = df.pivot(on="ticker", index="date", values=col).sort("date")
     d_idx = pd.to_datetime(wide["date"].to_list())
     cols = [c for c in wide.columns if c != "date"]
@@ -143,10 +145,15 @@ def run_backtest(
     close_wide = prices.pivot(on="ticker", index="date", values="close").sort("date")
     dates = pd.to_datetime(close_wide["date"].to_list())
     tickers = [c for c in close_wide.columns if c != "date"]
-    close_np = pd.DataFrame(close_wide.select(tickers).to_numpy(), index=dates, columns=tickers).ffill().to_numpy(dtype=np.float64)
+    close_raw = pd.DataFrame(close_wide.select(tickers).to_numpy(), index=dates, columns=tickers)
+    no_bar = close_raw.isna().to_numpy()  # days on which this ticker has no price bar at all
+    close_np = close_raw.ffill().to_numpy(dtype=np.float64)
 
     if "open" in prices.columns:
         open_np = _pivot_aligned(prices, "open", dates, tickers)
+        # A missing bar must be a flat day. Filling open and close separately would leave a stale open that differs
+        # from the stale close and create a phantom return every single day.
+        open_np = np.where(no_bar, close_np, open_np)
     else:
         logger.warning("'open' missing from prices; falling back to close (not recommended for production)")
         open_np = close_np.copy()
@@ -157,16 +164,16 @@ def run_backtest(
         # Past-20-day average dollar volume (shifted 1 day: no same-day volume, no full-sample median)
         dv_df = pd.DataFrame(dollar_vol, index=dates, columns=tickers)
         adv = dv_df.shift(1).rolling(20, min_periods=5).mean()
-        liq_mult = np.clip(
-            adv.rdiv(adv.median(axis=1), axis=0).fillna(1.0).to_numpy(dtype=np.float64), 0.5, 5.0
-        )
+        liq_mult = np.clip(adv.rdiv(adv.median(axis=1), axis=0).fillna(1.0).to_numpy(dtype=np.float64), 0.5, 5.0)
     else:
         liq_mult = np.ones_like(close_np)
 
     has_prob = "probability" in signals.columns
     if use_hysteresis and has_prob:
         prob_np = _pivot_aligned(signals, "probability", dates, tickers, fill=0.5)
-        ent_np, ex_np = apply_hysteresis_signals(prob_np, entry_threshold=entry_threshold, exit_threshold=exit_threshold)
+        ent_np, ex_np = apply_hysteresis_signals(
+            prob_np, entry_threshold=entry_threshold, exit_threshold=exit_threshold
+        )
         target_pos = np.zeros_like(close_np)
         for j in range(len(tickers)):
             state = 0.0
@@ -253,5 +260,7 @@ def run_backtest(
     mean_ret = float(np.nanmean(port.total_return()))
     sr = port.sharpe_ratio().to_numpy(dtype=float)
     mean_sharpe = float(np.nanmean(sr)) if np.isfinite(sr).any() else float("nan")
-    logger.info("Next-open backtest (%s): mean asset return=%.2f%%, mean Sharpe=%.3f", asset_class, mean_ret * 100, mean_sharpe)
+    logger.info(
+        "Next-open backtest (%s): mean asset return=%.2f%%, mean Sharpe=%.3f", asset_class, mean_ret * 100, mean_sharpe
+    )
     return port
