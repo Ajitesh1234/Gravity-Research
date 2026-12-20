@@ -1,3 +1,9 @@
+**Live app:** https://gravity-research.streamlit.app/
+
+Result: after leakage fixes, point-in-time retraining and a one-shot test on 2015-2025,
+the models show no statistically significant edge over an equal-weight S&P 500 portfolio
+(see docs/EXPERIMENTS.md). The point of this repo is the evaluation framework that makes
+that answer trustworthy. Research only.
 # gravity-research
 
 > **Zero-local-data quantitative research, training, backtesting, and automated signal generation framework.**  
