@@ -19,6 +19,7 @@ if str(ROOT) not in sys.path:
 import pandas as pd  # noqa: E402
 import streamlit as st  # noqa: E402
 
+from arena import forward as fwd  # noqa: E402
 from arena.core import (  # noqa: E402
     DEFAULT_EMBARGO_DAYS,
     Results,
@@ -139,10 +140,114 @@ def leaderboard_view(results: Results, results_dir: str) -> None:
         )
 
 
+@st.cache_data(ttl=6 * 3600, show_spinner="Fetching the signal log and the latest prices ...")
+def _live() -> fwd.LiveData:
+    return fwd.load_live()
+
+
+def forward_view() -> None:
+    st.subheader("Forward test (live)")
+    st.info(
+        "The models were frozen on 16 Dec 2026. Every week a GitHub Actions job publishes new signals to a public log. "
+        "This page scores them against what happened AFTER they were published, so nothing can be tuned after the fact. "
+        "Rules written in advance: docs/FORWARD_TEST.md in the repository."
+    )
+    try:
+        live = _live()
+    except Exception as exc:  # network problems must not crash the page
+        st.error(f"Could not reach GitHub right now ({type(exc).__name__}). Please refresh in a minute.")
+        return
+    per = fwd.evaluate_all(live)
+    last_price = max((p["date"].max() for p in live.prices.values()), default=None)
+    st.caption(
+        f"Counted weekly snapshots: {len(live.run_dates)} | latest price date: "
+        f"{'n/a' if last_price is None else last_price.date()} | refreshed {live.fetched_at}"
+    )
+    if per.empty:
+        st.warning("No counted signal files yet.")
+        return
+
+    names = {
+        "us_equity": "US stocks (what the models were trained on)",
+        "india_equity": "India (never trained on these)",
+        "crypto": "Crypto (never trained on these)",
+    }
+    rows = []
+    for ac in fwd.ASSET_CLASSES:
+        for h in fwd.HORIZONS:
+            sm = fwd.summarize(per, ac, h)
+            rows.append(
+                {
+                    "Market": names[ac],
+                    "Holding period": f"{h} trading days",
+                    "Matured snapshots": f"{sm.matured} of {sm.snapshots} (need {sm.needed})",
+                    "Rank IC": "n/a"
+                    if not sm.ic
+                    else f"{sm.ic['mean']:.3f} ({sm.ic['low']:.3f} to {sm.ic['high']:.3f})",
+                    "Top fifth vs average, per holding period": "n/a"
+                    if not sm.top
+                    else f"{sm.top['mean'] * 100:.2f}% ({sm.top['low'] * 100:.2f}% to {sm.top['high'] * 100:.2f}%)",
+                    "Verdict": sm.verdict,
+                }
+            )
+    st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+    st.caption(
+        "Top fifth = the 20% of stocks with the highest model probability, measured against the average of all scored stocks. "
+        "Rank IC = how well the probability ordering matches the order of actual returns (0 = no skill)."
+    )
+
+    snap = per[(per["asset_class"] == fwd.PRIMARY) & (per["horizon"] == 5)].sort_values("run_date")
+    if not snap.empty:
+        st.markdown("**Weekly snapshots (US stocks, 5-day holding period)**")
+        shown = pd.DataFrame(
+            {
+                "Signal file": [fwd.HISTORY_URL.format(d=pd.Timestamp(d).strftime("%Y%m%d")) for d in snap["run_date"]],
+                "Stocks": snap["stocks"].astype(int),
+                "Status": ["matured" if m == 1.0 else "waiting for prices" for m in snap["matured"]],
+                "Rank IC": snap["ic"].map(_num),
+                "Top fifth vs average": snap["top_fifth_excess"].map(_pct),
+            }
+        )
+        st.dataframe(
+            shown,
+            width="stretch",
+            hide_index=True,
+            column_config={
+                "Signal file": st.column_config.LinkColumn(
+                    "Signal file (public history)", display_text=r"signals_(\d{8})\.csv"
+                )
+            },
+        )
+        done = snap[snap["matured"] == 1.0]
+        if len(done) >= 2:
+            st.markdown("**Cumulative extra return of the top fifth (US, 5-day snapshots, simple sum)**")
+            st.line_chart(
+                pd.Series(
+                    done["top_fifth_excess"].cumsum().to_numpy(), index=pd.to_datetime(done["run_date"]).to_numpy()
+                )
+            )
+
+    with st.expander("What counts, and when does the verdict arrive?"):
+        st.markdown(
+            "- Only signal files made by the final code and models count; the first is `signals_20261217.csv`. "
+            "After that, one file per week (extra manual re-runs within 3 days are ignored).\n"
+            "- Entry is the open of the first trading day after the signal's data date; exit is the close of the 5th or 20th trading day.\n"
+            "- A verdict needs 12 matured weekly snapshots for the 5-day view and 24 for the 20-day view "
+            "(20-day windows of weekly snapshots overlap, so they count for less). That is several months of waiting, on purpose.\n"
+            "- Success is defined in advance: the US top fifth beats the average with a luck chance below 0.05. Anything else is 'not proven'."
+        )
+
+
 def main() -> None:
     st.set_page_config(page_title="Gravity Model Arena", layout="wide")
     st.title("Gravity Model Arena")
     st.caption(DISCLAIMER)
+
+    with st.sidebar:
+        view = st.radio("View", ["Scenario", "Leaderboard (all scenarios)", "Forward test (live)"])
+    if view == "Forward test (live)":
+        forward_view()
+        return
 
     env_dir = os.environ.get("ARENA_RESULTS_DIR")
     sets = {
@@ -160,8 +265,6 @@ def main() -> None:
     if results.is_sample:
         st.warning("SAMPLE DATA: these are synthetic, randomly generated numbers for demonstration. Not real results.")
 
-    with st.sidebar:
-        view = st.radio("View", ["Scenario", "Leaderboard (all scenarios)"])
     if view != "Scenario":
         leaderboard_view(results, results_dir)
         return
@@ -172,11 +275,11 @@ def main() -> None:
         scenario_id = st.selectbox("Market scenario", list(by_id), format_func=lambda i: by_id[i].name)
         scenario = by_id[scenario_id]
 
-        available = sorted(set(results.returns.loc[results.returns["scenario_id"] == scenario_id, "model_id"]))
+        available_models = sorted(set(results.returns.loc[results.returns["scenario_id"] == scenario_id, "model_id"]))
         model_ids = st.multiselect(
             "Models to compare",
-            available,
-            default=available,
+            available_models,
+            default=available_models,
             format_func=lambda m: results.models[m].name,
         )
         embargo = st.slider(
