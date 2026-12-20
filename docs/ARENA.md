@@ -11,6 +11,11 @@ streamlit run arena/app.py
 It reads `results/` (committed in this repo). With no results folder it shows clearly-labelled SAMPLE data.
 To use another folder: `set ARENA_RESULTS_DIR=path\to\results` (Windows) and run the same command.
 
+## Forward test (live)
+The sidebar view "Forward test (live)" scores the weekly signals against what happened AFTER they were published
+(rules written in advance in `docs/FORWARD_TEST.md`). It reads the public `signals` branch and the daily price release at
+run time, so it needs no extra job; a verdict appears only after 12 (5-day view) or 24 (20-day view) matured weekly snapshots.
+
 ## Two result sets
 The app's sidebar lets you switch between them (it only shows the switch when both folders exist).
 - `results/`: the original 50 US large caps, 11 scenarios, top-10 picks, current recipe (see below).
