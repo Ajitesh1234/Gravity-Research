@@ -1,0 +1,90 @@
+[
+  {
+    "id": "china_2015",
+    "name": "2015-16 China / oil selloff",
+    "start": "2015-08-17",
+    "end": "2016-02-11",
+    "kind": "historical",
+    "notes": "New recipe (v2) and current recipe (v1) retrained on data up to 2015-06-18; S&P 500 members at the time; top 25, rebalance every 10 days, rank buffer 50."
+  },
+  {
+    "id": "calm_2017",
+    "name": "Calm 2017 (control)",
+    "start": "2017-01-03",
+    "end": "2017-12-29",
+    "kind": "calm",
+    "notes": "New recipe (v2) and current recipe (v1) retrained on data up to 2016-11-03; S&P 500 members at the time; top 25, rebalance every 10 days, rank buffer 50."
+  },
+  {
+    "id": "volmageddon_2018",
+    "name": "Feb 2018 volatility spike",
+    "start": "2018-01-26",
+    "end": "2018-04-30",
+    "kind": "historical",
+    "notes": "New recipe (v2) and current recipe (v1) retrained on data up to 2017-11-28; S&P 500 members at the time; top 25, rebalance every 10 days, rank buffer 50."
+  },
+  {
+    "id": "q4_2018",
+    "name": "Q4 2018 selloff",
+    "start": "2018-10-01",
+    "end": "2018-12-31",
+    "kind": "historical",
+    "notes": "New recipe (v2) and current recipe (v1) retrained on data up to 2018-08-03; S&P 500 members at the time; top 25, rebalance every 10 days, rank buffer 50."
+  },
+  {
+    "id": "covid_2020",
+    "name": "COVID crash and rebound",
+    "start": "2020-02-19",
+    "end": "2020-06-30",
+    "kind": "historical",
+    "notes": "New recipe (v2) and current recipe (v1) retrained on data up to 2019-12-18; S&P 500 members at the time; top 25, rebalance every 10 days, rank buffer 50."
+  },
+  {
+    "id": "bull_2021",
+    "name": "2021 bull market (control)",
+    "start": "2021-01-04",
+    "end": "2021-12-31",
+    "kind": "calm",
+    "notes": "New recipe (v2) and current recipe (v1) retrained on data up to 2020-11-05; S&P 500 members at the time; top 25, rebalance every 10 days, rank buffer 50."
+  },
+  {
+    "id": "bear_2022",
+    "name": "2022 bear market",
+    "start": "2022-01-03",
+    "end": "2022-10-14",
+    "kind": "historical",
+    "notes": "New recipe (v2) and current recipe (v1) retrained on data up to 2021-11-04; S&P 500 members at the time; top 25, rebalance every 10 days, rank buffer 50."
+  },
+  {
+    "id": "svb_2023",
+    "name": "March 2023 regional bank stress",
+    "start": "2023-03-08",
+    "end": "2023-05-31",
+    "kind": "historical",
+    "notes": "New recipe (v2) and current recipe (v1) retrained on data up to 2023-01-06; S&P 500 members at the time; top 25, rebalance every 10 days, rank buffer 50."
+  },
+  {
+    "id": "ai_rally_2024",
+    "name": "AI rally (control)",
+    "start": "2023-11-01",
+    "end": "2024-06-28",
+    "kind": "calm",
+    "notes": "New recipe (v2) and current recipe (v1) retrained on data up to 2023-09-01; S&P 500 members at the time; top 25, rebalance every 10 days, rank buffer 50."
+  },
+  {
+    "id": "yen_carry_2024",
+    "name": "Aug 2024 yen-carry unwind",
+    "start": "2024-07-16",
+    "end": "2024-09-30",
+    "kind": "historical",
+    "notes": "New recipe (v2) and current recipe (v1) retrained on data up to 2024-05-16; S&P 500 members at the time; top 25, rebalance every 10 days, rank buffer 50."
+  },
+  {
+    "id": "tariffs_2025",
+    "name": "2025 tariff shock",
+    "start": "2025-02-19",
+    "end": "2025-06-30",
+    "kind": "historical",
+    "notes": "New recipe (v2) and current recipe (v1) retrained on data up to 2024-12-17; S&P 500 members at the time; top 25, rebalance every 10 days, rank buffer 50."
+  }
+]
