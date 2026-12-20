@@ -1,6 +1,6 @@
 # Gravity-Research: Progress and Resume Guide
 
-Last updated: 19 Dec 2026
+Last updated: 20 Dec 2026
 
 ## Where we are
 - **Phase 1 (correctness fixes): DONE, merged.** Date-grouped purged CV, exact DSR/PSR, causal HMM, next-open execution with costs,
@@ -9,6 +9,8 @@ Last updated: 19 Dec 2026
   (Step 1), and tickers whose newest row is empty are scored on their last real bar (Step 1b). Dead tickers fixed in
   `configs/universe.yaml` (TMPV.NS, LTM.NS, POL-USD, ...). Last run: 115 signals.
 - **Model Arena app: DONE (v1).** `streamlit run arena/app.py` (docs/ARENA.md). Reads the committed `results/` folder.
+- **Live website:** https://gravity-research.streamlit.app/ (Streamlit Community Cloud, deploys from `main`, file `arena/app.py`).
+- **Forward test (Step 8, running):** the app's "Forward test (live)" view scores the weekly signals on data after the freeze. Rules in docs/FORWARD_TEST.md; first counted file signals_20261217.csv. First 5-day result about 24 Dec 2026; verdict about March 2027 (5-day view, 12 matured snapshots) and mid-2027 (20-day view, 24 matured snapshots). Do NOT change the models or the rules while it runs.
 - **Skill-or-luck statistics (Step 4):** random pickers, block bootstrap, reality check, leaderboard view (docs/ARENA.md).
 - **Real scenario results (Step 3):** 11 scenarios (2015-2025 crises plus calm controls), models retrained for each scenario
   using only earlier data (point in time), 3 model families + ensemble + random control + buy and hold.
@@ -24,6 +26,11 @@ Last updated: 19 Dec 2026
   correcting for the 16 configurations tried.
 - Safe wording: "I built an honest evaluation framework (point-in-time retraining, luck controls, corrected statistics) and found no
   statistically significant edge over simply holding the S&P 500 members." Do NOT claim alpha.
+
+## Forward test calendar
+- ~24 Dec 2026: first 5-day snapshot matures. Check the page monthly; send anything odd to the assistant.
+- ~Mar 2027: 12 matured weekly snapshots, first 5-day verdict. ~Jun-Jul 2027: 24 snapshots, first 20-day verdict.
+- Success is defined in advance: US top fifth beats the average with a luck chance below 0.05. Otherwise "no significant skill so far".
 
 ## Known issues / to-do (in this order)
 1. Deploy the Arena app (Streamlit Community Cloud) and put the link in the README and resume; keep the honest verdict visible.
