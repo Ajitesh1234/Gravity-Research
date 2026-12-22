@@ -8,6 +8,7 @@ If that folder has no results yet, it shows clearly-labelled SAMPLE data.
 
 from __future__ import annotations
 
+import json
 import os
 import sys
 from pathlib import Path
@@ -238,13 +239,132 @@ def forward_view() -> None:
         )
 
 
+def institutional_view(results_dir: str) -> None:
+    st.subheader("Institutional report")
+    path = Path(results_dir) / "analytics.json"
+    if not path.exists():
+        st.info('This results set has no institutional report. Pick "Final test" under Results set.')
+        return
+    r = json.loads(path.read_text(encoding="utf-8"))
+    names = r.get("names", {})
+    models = list(r.get("quintiles", {}))
+    st.caption(
+        "Same one-shot final test (2015-2025 scenarios, S&P 500 members at the time). These numbers describe what the models did; "
+        "they were not used to change anything."
+    )
+
+    st.markdown("**1. Do the stocks the model likes beat the ones it dislikes?**")
+    q = r.get("quintiles", {})
+    rows = []
+    for m in models:
+        v = q[m]
+        sp = v["spread"]
+        rows.append(
+            {
+                "Model": names.get(m, m),
+                "Least liked fifth": _pct(v["quintile_means"][0]),
+                "2nd": _pct(v["quintile_means"][1]),
+                "3rd": _pct(v["quintile_means"][2]),
+                "4th": _pct(v["quintile_means"][3]),
+                "Most liked fifth": _pct(v["quintile_means"][4]),
+                "Most minus least liked": f"{_pct(sp['mean'])} ({_pct(sp['low'])} to {_pct(sp['high'])})",
+                "Luck chance": _p(sp["p_value"]),
+            }
+        )
+    st.dataframe(pd.DataFrame(rows), width="stretch", hide_index=True)
+    st.caption(
+        "Average extra return over the next 20 trading days versus the average member, by how much the model liked the stock. "
+        "A real signal rises from left to right. With several models checked, a luck chance near 0.02 is weaker evidence than it looks."
+    )
+    pick = st.selectbox("Chart for", models, format_func=lambda m: names.get(m, m))
+    st.bar_chart(pd.Series([x * 100 for x in q[pick]["quintile_means"]], index=["1 least", "2", "3", "4", "5 most"]))
+
+    st.markdown("**2. What do trading costs do?** (yearly return versus holding all members equally)")
+    c = r.get("costs", {})
+    crow = []
+    for m in models:
+        v = c.get(m)
+        if not v:
+            continue
+        crow.append(
+            {
+                "Model": names.get(m, m),
+                "Before any costs": _pct(v["gross_excess_per_year"]),
+                "Commission-free broker": _pct(v["nocomm_excess_per_year"]),
+                "With repo cost model": _pct(v["net_excess_per_year"]),
+                "95% range (repo costs)": _range(v["net_excess_low"], v["net_excess_high"]),
+            }
+        )
+    if crow:
+        st.dataframe(pd.DataFrame(crow), width="stretch", hide_index=True)
+        st.caption(
+            "The repo cost model charges about 15 bps per trade side, including a 0.1% commission. A commission-free broker is closer to 5 bps."
+        )
+
+    st.markdown("**3. Where do the returns come from?**")
+    a = r.get("attribution", {})
+    arow = []
+    for m in [*models, "random_top_k"]:
+        v = a.get(m)
+        if not v:
+            continue
+        b = v["betas"]
+        arow.append(
+            {
+                "Model": names.get(m, m),
+                "Market": _num(b["MKT"]["beta"]),
+                "Momentum": _num(b["MOM"]["beta"]),
+                "Reversal (buys recent losers)": _num(b["REV"]["beta"]),
+                "Low volatility": _num(b["LOWVOL"]["beta"]),
+                "Left over per year (alpha)": f"{_pct(v['alpha_per_year'])} ({_pct(v['alpha_low'])} to {_pct(v['alpha_high'])})",
+                "Luck chance": _p(v["alpha_p"]),
+                "Explained": f"{v['r2'] * 100:.0f}%",
+            }
+        )
+    st.dataframe(pd.DataFrame(arow), width="stretch", hide_index=True)
+    best = min((a[m] for m in models if m in a), key=lambda v: v["alpha_p"], default=None)
+    if best:
+        st.caption(
+            "Each row splits a model's daily returns into exposure to the market and to three well-known styles. "
+            "A negative low-volatility number means it leans toward volatile stocks. 'Left over' is what styles do not explain. "
+            f"The best luck chance among the models is {best['alpha_p']:.2f}: the left-over edge is not proven."
+        )
+
+    st.markdown("**4. Risk report** (against holding all members equally)")
+    k = r.get("risk", {})
+    rrow = []
+    for m in [*models, "random_top_k", "buy_hold"]:
+        v = k.get(m)
+        if not v:
+            continue
+        rrow.append(
+            {
+                "Model": names.get(m, m),
+                "Market sensitivity (beta)": _num(v["beta"]),
+                "Volatility": _pct(v["ann_vol"]),
+                "Worst drawdown": _pct(v["max_drawdown"]),
+                "Tracking error": _pct(v["tracking_error"]),
+                "Information ratio": _num(v["info_ratio"]),
+                "Gain in up days": _num(v["up_capture"]),
+                "Loss in down days": _num(v["down_capture"]),
+            }
+        )
+    st.dataframe(pd.DataFrame(rrow), width="stretch", hide_index=True)
+    st.caption(
+        "Beta above 1 means the portfolio moves more than the market. 'Gain in up days' and 'Loss in down days' near the same number "
+        "mean it took extra risk in both directions instead of protecting on the way down."
+    )
+
+
 def main() -> None:
     st.set_page_config(page_title="Gravity Model Arena", layout="wide")
     st.title("Gravity Model Arena")
     st.caption(DISCLAIMER)
 
     with st.sidebar:
-        view = st.radio("View", ["Scenario", "Leaderboard (all scenarios)", "Forward test (live)"])
+        view = st.radio(
+            "View", ["Scenario", "Leaderboard (all scenarios)", "Institutional report", "Forward test (live)"]
+        )
     if view == "Forward test (live)":
         forward_view()
         return
@@ -265,6 +385,9 @@ def main() -> None:
     if results.is_sample:
         st.warning("SAMPLE DATA: these are synthetic, randomly generated numbers for demonstration. Not real results.")
 
+    if view == "Institutional report":
+        institutional_view(results_dir)
+        return
     if view != "Scenario":
         leaderboard_view(results, results_dir)
         return

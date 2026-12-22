@@ -11,6 +11,11 @@ streamlit run arena/app.py
 It reads `results/` (committed in this repo). With no results folder it shows clearly-labelled SAMPLE data.
 To use another folder: `set ARENA_RESULTS_DIR=path\to\results` (Windows) and run the same command.
 
+## Institutional report
+The sidebar view "Institutional report" (final-test results set) shows fifth-by-fifth predictions, cost sensitivity (before costs,
+commission-free, repo costs), style attribution (market, momentum, reversal, low volatility) and a risk report. Rebuild with
+`python -m arena.analytics_run --stage preds ...` then `--stage report ...` (see the file header); the output is `results_v2/analytics.json`.
+
 ## Forward test (live)
 The sidebar view "Forward test (live)" scores the weekly signals against what happened AFTER they were published
 (rules written in advance in `docs/FORWARD_TEST.md`). It reads the public `signals` branch and the daily price release at

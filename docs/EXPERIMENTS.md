@@ -133,3 +133,37 @@ is what makes the answer trustworthy.
 **Rules from here:** the 2015-2025 scenarios have now been used and must not be used to tune anything again. Further ideas
 (company fundamentals, longer holding periods, a bigger signal) need new information, and their honest test is forward:
 log the weekly signals and judge them on data that did not exist when the model was frozen.
+
+
+## Step 9: institutional analysis of the final test (describes the results, changes nothing)
+The same frozen predictions were re-created (they reproduce the saved daily returns exactly, difference 0.00) and analysed four ways.
+Files: `results_v2/analytics.json`, view "Institutional report" in the app, code `arena/analytics.py` and `arena/analytics_run.py`.
+
+**1. Do the stocks the model likes beat the ones it dislikes?** (average extra 20-day return by prediction fifth, all 11 windows)
+| model | least liked | most liked | most minus least (95% range) | luck chance |
+|---|---|---|---|---|
+| v2 LightGBM | -0.18% | +0.28% | **+0.46% (+0.02% to +0.88%)** | 0.021 |
+| v2 CatBoost | +0.06% | +0.05% | -0.01% (-0.56% to +0.51%) | 0.52 |
+| v2 XGBoost | -0.08% | +0.13% | +0.22% (-0.28% to +0.74%) | 0.20 |
+| v2 Ensemble | -0.05% | +0.14% | +0.19% (-0.30% to +0.67%) | 0.23 |
+| v1 Ensemble (current) | -0.09% | +0.21% | +0.30% (-0.34% to +0.99%) | 0.18 |
+Only LightGBM rises steadily across the fifths. With five models looked at, a luck chance of 0.021 corresponds to about 0.10
+after correction, so it is suggestive, not proven.
+
+**2. Costs** (yearly return versus the equal-weight members; v2 Ensemble): before costs +4.5%, commission-free broker +3.7%,
+repo cost model +1.8% (95% range -8.6% to +10.5%). The commission-free sensitivity planned earlier is now done. Costs matter but
+do not change the verdict.
+
+**3. Where the returns come from** (daily returns regressed on market, momentum, short-term reversal, low volatility):
+the models carry market beta of about 1.0 plus tilts toward volatile stocks (low-vol loading -0.13 to -0.25) and recent losers
+(reversal +0.06 to +0.18). Left over after the styles ("alpha"): v2 Ensemble +2.3% a year (95% range -4.9% to +9.1%, luck chance
+0.24); best case v2 XGBoost +4.5% (-2.3% to +11.4%, 0.09); the random pickers show -2.7%. Nothing left over is distinguishable from zero.
+Caveat: the style factors are gross, rebalanced daily, and built on a survivor-biased universe, so their sizes are indicative only.
+
+**4. Risk** (against holding all members equally): v2 Ensemble beta 1.23, volatility 30.0% (index 22.6%), worst drawdown -59% (index
+-51%), tracking error 12.4%, information ratio +0.15; it gained 1.18x the index on up days and lost 1.17x on down days, so the extra
+return came with proportional extra risk and no downside protection.
+
+**Reading.** The portfolios earn slightly more than the index mainly by taking more market and style risk. A small pure
+stock-picking signal may exist (LightGBM), but this data cannot prove it. This is the honest institutional summary of the project.
+Note: the windows are crisis-heavy by design, so the annualised return of the benchmark over them (about 0%) is not a long-run market figure.
