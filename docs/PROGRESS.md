@@ -1,6 +1,6 @@
 # Gravity-Research: Progress and Resume Guide
 
-Last updated: 20 Dec 2026
+Last updated: 23 Dec 2026
 
 ## Where we are
 - **Phase 1 (correctness fixes): DONE, merged.** Date-grouped purged CV, exact DSR/PSR, causal HMM, next-open execution with costs,
@@ -26,6 +26,11 @@ Last updated: 20 Dec 2026
   correcting for the 16 configurations tried.
 - Safe wording: "I built an honest evaluation framework (point-in-time retraining, luck controls, corrected statistics) and found no
   statistically significant edge over simply holding the S&P 500 members." Do NOT claim alpha.
+
+## Step 10 result (fundamentals)
+Point-in-time SEC fundamentals (606 companies, 2009+) were tested under rules written first (docs/PREREG_FUNDAMENTALS.md). On 2013-2019
+development data adding them did NOT improve accuracy (IC gain -0.0005, better in 4 of 7 years; rule needed +0.005 and 5 of 7), so they
+were not adopted and the 2020+ confirmation was not run. Details in docs/EXPERIMENTS.md. The forward test is untouched.
 
 ## Forward test calendar
 - ~24 Dec 2026: first 5-day snapshot matures. Check the page monthly; send anything odd to the assistant.
