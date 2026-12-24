@@ -167,3 +167,34 @@ return came with proportional extra risk and no downside protection.
 **Reading.** The portfolios earn slightly more than the index mainly by taking more market and style risk. A small pure
 stock-picking signal may exist (LightGBM), but this data cannot prove it. This is the honest institutional summary of the project.
 Note: the windows are crisis-heavy by design, so the annualised return of the benchmark over them (about 0%) is not a long-run market figure.
+
+
+## Step 10: do company fundamentals add accuracy? (result: NO, stopped by the pre-registered rule)
+Rules: `docs/PREREG_FUNDAMENTALS.md` (written before any SEC data was seen). Data: SEC XBRL, usable the day after filing, first filed
+value only, trailing twelve months, split-adjusted. 606 of 608 companies have data; 90-94% of member-days had usable fundamentals in 2013-2019.
+Known gaps: 6 companies that re-organised under new SEC identities have truncated history (APA, CI, XOM, DIS, BLK, NAVI); XOM has none
+before 2026. Spot checks (AAPL, MSFT) match the filings.
+
+Development only (data up to 2019-12-31, walk-forward, test years 2013-2019, LightGBM, 20-day rank target):
+| variant | features | mean rank IC | years with IC above zero |
+|---|---|---|---|
+| F0 | price features (current v2) | +0.0245 | 7 of 7 |
+| F1 | fundamentals only | +0.0061 | 5 of 7 |
+| F2 | price + fundamentals | +0.0237 | 7 of 7 |
+
+By year, F0: 2013 +0.063, 2014 +0.017, 2015 +0.027, 2016 +0.015, 2017 +0.016, 2018 +0.023, 2019 +0.009. F2: +0.022, +0.018, +0.030,
++0.010, +0.015, +0.040, +0.031.
+- F2 minus F0: -0.0008 (95% range -0.0117 to +0.0095, luck chance 0.56); F2 was better in 4 of 7 years.
+- **Rule: adopt F2 only if it beats F0 by at least 0.005 IC and wins at least 5 of 7 years. It did neither, so it is NOT adopted and the
+  2020-onward confirmation was NOT run.**
+- Fundamentals alone carry a weak signal (+0.006) and add nothing once price features are present (F2 minus F1 = +0.0175 only because F1 is so weak).
+- Sensitivity: with 7 years, differences smaller than about 0.012 IC cannot be told apart from luck, so "no help" means
+  "no help large enough to matter", not "exactly zero".
+
+Why this is plausible: S&P 500 companies are the most analysed stocks in the world; value and quality information is already in their
+prices, and daily-to-monthly ranking by fundamentals has historically worked better in smaller, less-covered stocks and at longer horizons.
+Note: price-feature IC in 2013-2019 (0.0245) is lower than in 2005-2014 (0.042), consistent with a signal that is weak and fading.
+
+**What this closes:** inside the frozen design (S&P 500 members, 20-day horizon, daily-bar features) the obvious extra information
+source did not improve accuracy. Further ideas (smaller stocks, 60-120 day horizons, earnings revisions or news data) would each need
+new data and a new pre-registered test. The live forward test is unchanged.

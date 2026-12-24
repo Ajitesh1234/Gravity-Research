@@ -173,8 +173,15 @@ def feature_matrix(df: pl.DataFrame, feature_cols: list[str], v: Variant) -> tup
     if v.rank_norm:
         df = rank_normalise(df, cols)
         cols = [f"rn_{c}" for c in cols]
-    x = df.select(cols).fill_null(0.0).fill_nan(0.0).to_numpy().astype(np.float32)
-    return x, cols
+    keep_nan = [c for c in cols if c.startswith("f_") or c.startswith("rn_f_")]  # fundamentals: missing stays missing
+    dense = [c for c in cols if c not in keep_nan]
+    parts = []
+    if dense:
+        parts.append(df.select(dense).fill_null(0.0).fill_nan(0.0).to_numpy().astype(np.float32))
+    if keep_nan:
+        parts.append(df.select([pl.col(c).cast(pl.Float32) for c in keep_nan]).to_numpy().astype(np.float32))
+    x = np.hstack(parts) if len(parts) > 1 else parts[0]
+    return x, dense + keep_nan
 
 
 def walk_forward(
@@ -184,19 +191,21 @@ def walk_forward(
     years: tuple[int, ...] = TEST_YEARS,
     cfg: ArenaConfig | None = None,
     log: Callable[[str], None] = print,
+    step: int = STEP,
+    calendar: np.ndarray | None = None,
 ) -> pl.DataFrame:
     """Out-of-sample predictions for each test year, using only data that ended before that year (minus embargo)."""
     import lightgbm as lgb
 
     cfg = cfg or ArenaConfig()
     dates_all = df["date"].unique().sort()
-    keep_dates = dates_all.gather_every(STEP)
+    keep_dates = dates_all.gather_every(step)
     d = df.filter(pl.col("date").is_in(keep_dates.implode()))
     # features that depend on the whole day's cross-section must be built BEFORE subsampling; df already has them
     d = d.sort(["date", "ticker"])
     x, _ = feature_matrix(d, feature_cols, v)
     dates = d["date"].to_numpy().astype("datetime64[D]")
-    all_dates = dates_all.to_numpy().astype("datetime64[D]")
+    all_dates = calendar if calendar is not None else dates_all.to_numpy().astype("datetime64[D]")
     target = d["label"].cast(pl.Float64).to_numpy() if v.target == "binary" else d["y_rank"].cast(pl.Float64).to_numpy()
     out = []
     for year in years:
